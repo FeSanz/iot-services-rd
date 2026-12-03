@@ -10,6 +10,32 @@ Reglas: solo DDL aditivo sin confirmación; nada destructivo sin preguntar; cada
 
 ## 2026-12-03
 
+### DATOS — prueba de secciones y migración (servidor temporal, puerto 3005)
+Rutas nuevas montadas en un servidor temporal con la BD real (el backend local aún no las tenía). Todo sobre **copias**, el tablero 7 no se tocó:
+- `POST /dashboardsGroup/7/duplicate` → tablero **28** (19 widgets).
+- Secciones en 28: `INSERT INTO mes_dashboard_sections` (ids 1 y 2), `UPDATE ... SET index` (orden), `UPDATE ... SET name, collapsed, settings`, `UPDATE mes_dashboards SET section_id, parameters || layout` (widgets 292–294 y uno más), `DELETE` de la sección 1 (su widget → `section_id = NULL`).
+- `POST /dashboardsGroup/28/migrate` (2 veces: script y UI) → `INSERT INTO mes_dashboard_backups` (1 y 2), `UPDATE mes_dashboards SET parameters || layout, col_size, index`, `UPDATE mes_dashboards_group SET version = 2`.
+- `POST /dashboardsGroup/28/backups/1/restore` → `UPDATE mes_dashboards SET parameters, col_size, index, section_id` (19) y `version = NULL`.
+- `POST /dashboardsGroup/28/duplicate` → tablero **29** (copió 2 secciones y versión).
+- Limpieza: `DELETE /dashboardsGroup/28` y `/29` (widgets y tablero; secciones y respaldos por `ON DELETE CASCADE`). Verificado (LECTURA): `GET dashboards/group/28|29` → 404 y conteos `mes_dashboard_sections = 0`, `mes_dashboard_backups = 0`, `mes_dashboards.section_id NOT NULL = 0`, `version NOT NULL = 0`.
+
+### ESQUEMA — secciones (Fase 4) y versión/respaldos (Fase 7)
+Revisado antes (LECTURA): `information_schema.columns` de `mes_dashboards` (13 columnas, sin `section_id`) y `mes_dashboards_group` (8, sin `version`); sin tablas de secciones ni respaldos; 134 widgets, 11 tableros. Script temporal `ddl_sections.js` (scratchpad).
+```sql
+CREATE TABLE IF NOT EXISTS mes_dashboard_sections (section_id SERIAL PRIMARY KEY,
+  dashboard_group_id INT NOT NULL REFERENCES mes_dashboards_group(dashboard_group_id) ON DELETE CASCADE,
+  name TEXT NOT NULL DEFAULT '', index INT NOT NULL DEFAULT 0, collapsed BOOLEAN NOT NULL DEFAULT false,
+  settings JSONB NOT NULL DEFAULT '{}'::jsonb, created_by TEXT, created_date TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS idx_dashboard_sections_group ON mes_dashboard_sections (dashboard_group_id);
+ALTER TABLE mes_dashboards ADD COLUMN IF NOT EXISTS section_id INT REFERENCES mes_dashboard_sections(section_id) ON DELETE SET NULL;
+ALTER TABLE mes_dashboards_group ADD COLUMN IF NOT EXISTS version INT;
+CREATE TABLE IF NOT EXISTS mes_dashboard_backups (backup_id SERIAL PRIMARY KEY,
+  dashboard_group_id INT NOT NULL REFERENCES mes_dashboards_group(dashboard_group_id) ON DELETE CASCADE,
+  reason TEXT NOT NULL, payload JSONB NOT NULL, created_by TEXT, created_date TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS idx_dashboard_backups_group ON mes_dashboard_backups (dashboard_group_id);
+```
+Verificación (LECTURA): las columnas y tablas nuevas aparecen en `information_schema.columns`; conteos sin cambio (134 / 11).
+
 ### DATOS — prueba de duplicar e importar (Fase 6, pedido por el usuario)
 Desde la UI (`localhost:8100` + backend local), con el usuario de pruebas:
 - `POST /dashboardsGroup/7/duplicate` → transacción: `INSERT INTO mes_dashboards_group (...)` → **tablero 27** "Dashboard 1 (copia)" (copia `settings`), e `INSERT INTO mes_dashboards (...) SELECT ... FROM mes_dashboards WHERE dashboard_group_id = 7` → 18 widgets.

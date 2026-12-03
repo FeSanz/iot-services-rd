@@ -2,7 +2,7 @@
  * Duplicar e importar tableros (Fase 6 del plan de dashboards). Sin cambios de esquema.
  *
  *   POST /api/dashboardsGroup/:id/duplicate   body: { name? }
- *     Copia el tablero (nombre, descripción, organización, settings) y todos sus widgets
+ *     Copia el tablero (nombre, descripción, organización, settings, versión y secciones) y todos sus widgets
  *     (parameters con layout, date_range, col_size, color, border_flag) en una transacción.
  *     → { errorsExistFlag:false, group: { dashboard_group_id, group_name, organization_id }, widgets: n }
  *
@@ -84,12 +84,39 @@ router.post('/dashboardsGroup/:id/duplicate', authenticateToken, async (req, res
              RETURNING dashboard_group_id, name AS group_name, organization_id`,
             [name, group.description, g.userId, group.organization_id, idx.rows[0].next, group.settings ? JSON.stringify(group.settings) : null]);
         const newId = created.rows[0].dashboard_group_id;
-        const copied = await client.query(
-            `INSERT INTO mes_dashboards (dashboard_group_id, index, col_size, date_range, name, color, parameters,
-                                         created_date, created_by, updated_date, updated_by, border_flag)
-             SELECT $1, index, col_size, date_range, name, color, parameters, CURRENT_TIMESTAMP, $2, CURRENT_TIMESTAMP, $2, border_flag
-               FROM mes_dashboards WHERE dashboard_group_id = $3 ORDER BY index`,
-            [newId, String(g.userId), g.groupId]);
+        // Secciones y versión (Fases 4 y 7), solo si la BD ya tiene esas columnas.
+        const hasSections = (await client.query(
+            `SELECT to_regclass('public.mes_dashboard_sections') IS NOT NULL AS ok`)).rows[0].ok;
+        let copied;
+        if (hasSections) {
+            await client.query(
+                'UPDATE mes_dashboards_group SET version = (SELECT version FROM mes_dashboards_group WHERE dashboard_group_id = $2) WHERE dashboard_group_id = $1',
+                [newId, g.groupId]);
+            const oldIds = [], newIds = [];
+            const sections = await client.query('SELECT * FROM mes_dashboard_sections WHERE dashboard_group_id = $1 ORDER BY index, section_id', [g.groupId]);
+            for (const s of sections.rows) {
+                const r = await client.query(
+                    `INSERT INTO mes_dashboard_sections (dashboard_group_id, name, index, collapsed, settings, created_by)
+                     VALUES ($1, $2, $3, $4, $5::jsonb, $6) RETURNING section_id`,
+                    [newId, s.name, s.index, s.collapsed, JSON.stringify(s.settings || {}), String(g.userId)]);
+                oldIds.push(s.section_id); newIds.push(r.rows[0].section_id);
+            }
+            copied = await client.query(
+                `INSERT INTO mes_dashboards (dashboard_group_id, index, col_size, date_range, name, color, parameters,
+                                             created_date, created_by, updated_date, updated_by, border_flag, section_id)
+                 SELECT $1, d.index, d.col_size, d.date_range, d.name, d.color, d.parameters, CURRENT_TIMESTAMP, $2, CURRENT_TIMESTAMP, $2, d.border_flag, m.new_id
+                   FROM mes_dashboards d
+                   LEFT JOIN unnest($4::int[], $5::int[]) AS m(old_id, new_id) ON m.old_id = d.section_id
+                  WHERE d.dashboard_group_id = $3 ORDER BY d.index`,
+                [newId, String(g.userId), g.groupId, oldIds, newIds]);
+        } else {
+            copied = await client.query(
+                `INSERT INTO mes_dashboards (dashboard_group_id, index, col_size, date_range, name, color, parameters,
+                                             created_date, created_by, updated_date, updated_by, border_flag)
+                 SELECT $1, index, col_size, date_range, name, color, parameters, CURRENT_TIMESTAMP, $2, CURRENT_TIMESTAMP, $2, border_flag
+                   FROM mes_dashboards WHERE dashboard_group_id = $3 ORDER BY index`,
+                [newId, String(g.userId), g.groupId]);
+        }
         await client.query('COMMIT');
         res.status(201).json({ errorsExistFlag: false, message: 'OK', group: created.rows[0], widgets: copied.rowCount });
     } catch (error) {

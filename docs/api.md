@@ -139,3 +139,28 @@ Ambos: JWT + pertenecer a la organización del tablero; 404 si no existe, 403 si
 
 
 > 2026-12-03: `settings` de `/dashboardsGroup/:id/settings` acepta también `view: { density, refreshSec }` (valores en `sanitizeView`).
+
+## Secciones de tablero (`dashboard_sections.js`) — Fase 4
+
+| Método | Ruta | Body / query | Respuesta |
+|---|---|---|---|
+| GET | `/api/dashboards/sections` | `?dashboard_group_id=7` | `{ available, items: [{ section_id, name, index, collapsed, settings }] }` |
+| POST | `/api/dashboards/sections` | `{ dashboard_group_id, name, settings? }` | 201 `{ item }` (máx. 30 por tablero) |
+| PUT | `/api/dashboards/sections/order` | `{ dashboard_group_id, ids: [...] }` | `{ updated }` |
+| PUT | `/api/dashboards/sections/assign` | `{ dashboard_group_id, dashboard_id, section_id \| null, layout? }` | `{ section_id, layout }` |
+| PUT | `/api/dashboards/sections/:id` | `{ name?, collapsed?, settings? }` | `{ item }` |
+| DELETE | `/api/dashboards/sections/:id` | — | `{ moved }` (widgets → principal) |
+
+`settings = { color: '#rrggbb', icon: 'nombre-ionicon' }`. JWT + organización del tablero. Sin tablas: GET `available:false`, resto 409.
+
+## Migración y respaldos (`dashboard_migration.js`) — Fase 7
+
+| Método | Ruta | Body | Respuesta |
+|---|---|---|---|
+| GET | `/api/dashboardsGroup/:id/migration` | — | `{ available, version, current: 2, backups: [{ backup_id, reason, created_date, widgets }] }` |
+| POST | `/api/dashboardsGroup/:id/migrate` | `{ items: [{ dashboard_id, x, y, w, h }] }` | `{ backup_id, updated, version: 2 }` |
+| POST | `/api/dashboardsGroup/:id/backups/:backupId/restore` | — | `{ restored, missing, version }` |
+
+Migrar respalda las filas completas de los widgets en `mes_dashboard_backups` y guarda `parameters.layout`; restaurar regresa `parameters`, `col_size`, `index` y `section_id` (no borra widgets nuevos ni recrea borrados).
+
+> 2026-12-03: `GET /dashboards/group/:id` devuelve además `section_id` en cada widget (columna nueva). Duplicar copia secciones y versión.

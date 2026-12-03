@@ -10,6 +10,7 @@
 - `idx_sensor_data_sensor_time` **ya existe** en esta BD.
 - `mes_organizations.dashboard_settings` aplicada el 2026-12-03 (después de generar este documento; ver abajo).
 - `mes_assets` creada el 2026-12-03 (después de generar este documento; ver abajo).
+- `mes_dashboard_sections`, `mes_dashboard_backups`, `mes_dashboards.section_id` y `mes_dashboards_group.version` aplicadas el 2026-12-03 (ver `indices.sql` y la bitácora).
 - `mes_dashboards_group.settings` aplicada el 2026-12-03 (ver abajo).
 - `mes_settings` es por **compañía** (clave/valor), no por organización.
 

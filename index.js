@@ -40,6 +40,8 @@ app.use('/api', require('./services/iot/organization_dashboard_settings')); // G
 app.use('/api', require('./services/iot/dashboard_layout')); // PUT /dashboards/layout (antes de /dashboards/:id)
 app.use('/api', require('./services/iot/dashboard_group_settings')); // GET/PUT /dashboardsGroup/:id/settings
 app.use('/api', require('./services/iot/dashboard_transfer')); // POST /dashboardsGroup/:id/duplicate | /import
+app.use('/api', require('./services/iot/dashboard_sections')); // /dashboards/sections (antes de /dashboards/:id)
+app.use('/api', require('./services/iot/dashboard_migration')); // /dashboardsGroup/:id/migration | /migrate | /backups/:id/restore
 app.use('/api', require('./services/iot/dashboards'));
 app.use('/api', require('./services/iot/dashboardGroups'));
 

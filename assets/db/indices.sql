@@ -40,3 +40,27 @@ CREATE INDEX IF NOT EXISTS idx_assets_organization ON mes_assets (organization_i
 
 -- 2026-12-03 · Dashboards: estilo personalizado por tablero (apariencia + propiedades de estilo validadas). Aditivo. APLICADO.
 ALTER TABLE mes_dashboards_group ADD COLUMN IF NOT EXISTS settings JSONB NOT NULL DEFAULT '{}'::jsonb;
+
+-- 2026-12-03 · Dashboards Fase 4 (secciones) y Fase 7 (versión + respaldos). Aditivo. APLICADO.
+CREATE TABLE IF NOT EXISTS mes_dashboard_sections (
+    section_id SERIAL PRIMARY KEY,
+    dashboard_group_id INT NOT NULL REFERENCES mes_dashboards_group(dashboard_group_id) ON DELETE CASCADE,
+    name TEXT NOT NULL DEFAULT '',
+    index INT NOT NULL DEFAULT 0,
+    collapsed BOOLEAN NOT NULL DEFAULT false,
+    settings JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_by TEXT,
+    created_date TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_dashboard_sections_group ON mes_dashboard_sections (dashboard_group_id);
+ALTER TABLE mes_dashboards ADD COLUMN IF NOT EXISTS section_id INT REFERENCES mes_dashboard_sections(section_id) ON DELETE SET NULL;
+ALTER TABLE mes_dashboards_group ADD COLUMN IF NOT EXISTS version INT;
+CREATE TABLE IF NOT EXISTS mes_dashboard_backups (
+    backup_id SERIAL PRIMARY KEY,
+    dashboard_group_id INT NOT NULL REFERENCES mes_dashboards_group(dashboard_group_id) ON DELETE CASCADE,
+    reason TEXT NOT NULL,
+    payload JSONB NOT NULL,
+    created_by TEXT,
+    created_date TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_dashboard_backups_group ON mes_dashboard_backups (dashboard_group_id);

@@ -4,6 +4,15 @@ Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos cla
 
 
 
+## 2026-12-03 — Secciones (Fase 4) y migración con respaldo (Fase 7)
+
+- Nuevo `services/iot/dashboard_sections.js` (antes de `dashboards.js`): `GET/POST /api/dashboards/sections`, `PUT /dashboards/sections/order`, `PUT /dashboards/sections/assign` (mueve un widget, con layout opcional), `PUT/DELETE /dashboards/sections/:id` (al borrar, sus widgets pasan a la principal).
+- Nuevo `services/iot/dashboard_migration.js`: `GET /api/dashboardsGroup/:id/migration`, `POST /dashboardsGroup/:id/migrate` (respaldo + layout de todos los widgets + `version = 2`, en una transacción) y `POST /dashboardsGroup/:id/backups/:backupId/restore`.
+- `dashboard_transfer.js`: duplicar copia también secciones y versión (si existen las tablas).
+- `GET /dashboards/group/:id` no cambió de código; ahora cada widget trae además `section_id` (columna nueva, null = principal).
+- SQL **ya aplicado** (2026-12-03, ver `bitacora-bd.md`): `mes_dashboard_sections`, `mes_dashboards.section_id`, `mes_dashboards_group.version`, `mes_dashboard_backups` (+ índices). Copiado en `indices.sql` y `tables.sql`.
+- Sin las tablas: GET responde `available:false` y el front se ve como antes.
+
 ## 2026-12-03 — Vista por tablero en settings
 
 - `dashboard_group_settings.js`: nuevo `settings.view = { density: 'compact'|'normal'|'comfortable', refreshSec: 0|30|60|300|900 }` (`sanitizeView`). Lo demás igual. No requiere SQL (va en la columna JSONB `settings`).
