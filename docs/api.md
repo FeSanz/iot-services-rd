@@ -127,9 +127,22 @@ GET/POST `/events/rules`, GET/PUT/DELETE `/events/rules/:event_id`, PATCH `.../s
 | Despacho | `/dispatchPending/:org`, `/dispatchByShiftPending/:org`, `/dispatchByShftInterval/...`, `/dispatchByShftBetween/...`; `/workDispatch/batch`, `/workDispatch/byWorkOrder/:id`, `/byOrganization/:id`, `/history/...`, `/workDispatch/:id` |
 
 ## MQTT
-- `/mqtt/status`, POST `/mqtt/publish` (`mqtt_routes.js`).
+- `/mqtt/status` (con sesión), POST `/mqtt/publish` (`mqtt_routes.js`, solo SuperAdmin; `MQTT_PUBLISH_OPEN=true` lo abre como antes).
 - **Cliente** (`mqtt/mqtt_client.js`): conecta al broker de `mes_settings` (type `MQTT`). Topics `mes/+/erp/woCompleted`, `mes/+/iot/sensorData`, `mes/+/iot/sensorsData`; responde en `.../response`.
 - **Broker propio** (`iot/mqtt_broker.js`, Aedes TCP `MQTT_BROKER_PORT` o 1883): auth por `mes_machines.token`, reusa los mismos handlers.
+
+## Control de equipos (`control.js`) — widgets Interruptor, Botón y Deslizador
+| Método | Ruta | Uso |
+|---|---|---|
+| POST | `/control/command` | `{ widget_id, value }` → `{ command_id, value, topic, local, external }` (`local`/`external` = se publicó en ese broker) |
+| GET | `/control/commands?widget_id=&limit=` | Últimos comandos del sensor del widget (`items`, 10 por defecto, máx. 50) |
+
+- Errores: 400 valor no permitido · 401 sin sesión · 403 sin permiso u otra organización · 404 no es widget de control · 429 muy seguido (700 ms) · 503 sin broker.
+- **Contrato con el equipo (firmware):**
+  1. Conectar al broker propio con el token de la máquina (`mes_machines.token`).
+  2. Suscribirse a `comandos/<machine_id>/<var>` (o `comandos/<machine_id>/#`). Payload JSON: `{ "value": 1, "command_id": 12, "sensor_id": 7, "machine_id": 1, "ts": "<ISO>" }`. En el broker externo (`mes_settings`) el tópico es `mes/<company_id>/iot/command/<machine_id>/<var>`.
+  3. Aplicar y **reportar el nuevo estado** como lectura normal del mismo sensor (`sensores/<var>/data` o `POST /sensorData`). El widget marca "Confirmado" cuando la lectura llega con el valor enviado (espera 10 s).
+- Un equipo no puede suscribirse a comandos de otra máquina ni publicar en `comandos/`.
 
 ## WebSocket (`services/websocket/websocket.js`)
 Mismo servidor HTTP. El cliente envía `{ typews, ... }`:

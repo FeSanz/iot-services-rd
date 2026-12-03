@@ -63,6 +63,7 @@ app.use('/api', require('./services/fusion/dispatch_backflush') );
 app.use('/api', require('./services/fusion/codes.js') );
 
 app.use('/api', require('./services/mqtt/mqtt_routes'));
+app.use('/api', require('./services/iot/control')); // /control/command | /control/commands (widgets de control)
 
 app.use('/api', require('./services/iot/exportEndpoints'));
 

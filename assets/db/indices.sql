@@ -64,3 +64,22 @@ CREATE TABLE IF NOT EXISTS mes_dashboard_backups (
     created_date TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_dashboard_backups_group ON mes_dashboard_backups (dashboard_group_id);
+
+/**********************/
+/*** Widgets de control: registro de comandos — 2026-12-03 (YA APLICADO en Render) ***/
+CREATE TABLE IF NOT EXISTS mes_control_commands (
+    command_id SERIAL PRIMARY KEY,
+    dashboard_id INTEGER,
+    sensor_id INTEGER NOT NULL,
+    machine_id INTEGER NOT NULL,
+    organization_id INTEGER,
+    user_id INTEGER NOT NULL,
+    user_name TEXT,
+    widget_type TEXT NOT NULL,
+    value NUMERIC NOT NULL,
+    topic TEXT NOT NULL,
+    published_local BOOLEAN NOT NULL DEFAULT FALSE,
+    published_external BOOLEAN NOT NULL DEFAULT FALSE,
+    created_date TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_control_commands_sensor ON mes_control_commands (sensor_id, created_date DESC);

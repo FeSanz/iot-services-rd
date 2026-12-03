@@ -10,6 +10,33 @@ Reglas: solo DDL aditivo sin confirmación; nada destructivo sin preguntar; cada
 
 ## 2026-12-03
 
+### DATOS — prueba de widgets de control (servidor temporal 3005 + broker 1884)
+- Scripts temporales `ctl_e2e.js` y `ctl_device.js` (scratchpad). Datos creados, todos marcados `claude-prueba`:
+  - `INSERT INTO mes_sensors (name, var, machine_id, created_by) VALUES ('ZZ Control prueba', 'zzctl', 1, 'claude-prueba')` → sensor **285**.
+  - `INSERT INTO mes_dashboards (…)` → widget **315** (Interruptor) en el tablero 7.
+  - Vía `POST /control/command`: 3 filas en `mes_control_commands`. Vía `POST /sensorData` (equipo simulado): 3 lecturas en `mes_sensor_data`.
+- Limpieza (una transacción):
+```sql
+DELETE FROM mes_dashboards WHERE dashboard_id = 315;           -- 1
+DELETE FROM mes_control_commands WHERE sensor_id = 285;       -- 3
+DELETE FROM mes_sensor_data WHERE sensor_id = 285;            -- 3
+DELETE FROM mes_sensors WHERE sensor_id = 285;                -- 1
+```
+- Verificado (LECTURA): sensor 285 y widget 315 no existen; `mes_control_commands` = 0 filas; lecturas del sensor 285 = 0.
+- Prueba de autoscroll en el tablero 7: solo en vista de 1 columna, que **no guarda** el acomodo. Sin cambios en la BD.
+
+### ESQUEMA — registro de comandos de control (`mes_control_commands`)
+Revisado antes (LECTURA): no existía ninguna tabla `mes_control_%`.
+```sql
+CREATE TABLE IF NOT EXISTS mes_control_commands (command_id SERIAL PRIMARY KEY, dashboard_id INTEGER,
+  sensor_id INTEGER NOT NULL, machine_id INTEGER NOT NULL, organization_id INTEGER, user_id INTEGER NOT NULL,
+  user_name TEXT, widget_type TEXT NOT NULL, value NUMERIC NOT NULL, topic TEXT NOT NULL,
+  published_local BOOLEAN NOT NULL DEFAULT FALSE, published_external BOOLEAN NOT NULL DEFAULT FALSE,
+  created_date TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS idx_control_commands_sensor ON mes_control_commands (sensor_id, created_date DESC);
+```
+Aditivo; ya aplicado en la BD de Render. Copiado en `tables.sql` e `indices.sql`.
+
 ### DATOS — prueba de seguridad de usuarios (servidor temporal, puerto 3005)
 - Se creó el usuario de prueba `ZZ Prueba Seguridad` (Viewer, org 2) con contraseña con hash (`scrypt$…`), se probó login, edición sin contraseña (hash conservado) y permisos; se **eliminó** al final (`DELETE FROM mes_users_org/mes_users WHERE user_id = <id>` vía `DELETE /users/:id`). Verificado: 0 usuarios con ese correo.
 - `node scripts/hash-passwords.js` en modo de solo lectura: `SELECT user_id, password FROM mes_users` → 18 contraseñas sin hash. **No se aplicó** (ver CHANGELOG: correr con `--apply` cuando Render tenga esta versión).

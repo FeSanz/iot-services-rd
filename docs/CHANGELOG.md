@@ -3,6 +3,16 @@
 Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
 
 
+## 2026-12-03 — Widgets de control (comandos a equipos por MQTT)
+
+- Nuevo `services/iot/control.js`: `POST /control/command { widget_id, value }` y `GET /control/commands?widget_id=&limit=`.
+  - Valida el widget (switch/button/slider), que el usuario sea de la organización de la máquina y el valor permitido (encendido/apagado, valor del botón, rango y paso del deslizador).
+  - Permisos: Admin/SuperAdmin siempre; Visualizador/Andon solo si el widget tiene `operators = 'Y'`.
+  - Límite: 1 comando cada 700 ms por usuario y sensor (429). Sin broker disponible: 503.
+  - Publica en `comandos/<machine_id>/<var>` (broker propio y externo si está conectado) y guarda cada comando en `mes_control_commands`.
+- `iot/mqtt_broker.js`: cada equipo solo se suscribe a `comandos/<su machine_id>/…` (lo demás se rechaza sin desconectar) y ningún cliente puede publicar en `comandos/`. Exporta `getBroker()`.
+- `mqtt/mqtt_routes.js`: `POST /mqtt/publish` ahora pide sesión de **SuperAdmin** (antes estaba abierto); `MQTT_PUBLISH_OPEN=true` deja el comportamiento anterior. `/mqtt/status` pide sesión.
+- BD: tabla `mes_control_commands` **ya aplicada** en la BD de Render (ver bitácora). No requiere SQL.
 
 ## 2026-12-03 — Seguridad de usuarios
 
