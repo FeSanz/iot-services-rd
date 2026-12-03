@@ -1,0 +1,141 @@
+# API — iot-services-rd
+
+Base: `/api`. Auth: `Authorization: Bearer <JWT>` (`middleware/authenticateToken.js`); token vencido → **440**, inválido → 401. Envelope estándar: `{ errorsExistFlag, message, totalResults, items }` (algunas rutas viejas usan `existError`).
+
+> "🔓" = la ruta **no** usa `authenticateToken` (verificado en dashboards/sensor data; en otros módulos revisar el archivo antes de asumir).
+
+## Auth y usuarios — `services/iot/auth.js`, `users.js`
+| Método | Ruta |
+|---|---|
+| POST | `/login` (devuelve token + usuario + Company.Organizations + Settings) · `/getToken` |
+| GET/POST | `/users` · PUT `/users/:user_id` · PUT `/users/:user_id/status` · DELETE `/users/:id` |
+| GET | `/force-logout/:userId` (revoca tokens en memoria) · `/userNumber` |
+
+## Máquinas y sensores — `machines.js`, `sensors.js`
+| Método | Ruta |
+|---|---|
+| GET | `/machines/:userId`, `/machinesByOrganizations`, `/machine/:machId` |
+| GET | `/machinesAndSensors/:userId`, `/machinesAndSensorsByCompany/:companyId`, `/machinesAndSensorsByOrganizations?organizations=`, `/machinesAndSensorsByOrganization`, `/machinesAndSensorsLastValues`, `/sensorHistory` |
+| POST/PUT/DELETE | `/machines`, `/machines/:id`, PUT `/updateMachineStatus/:id` |
+| GET/POST/PUT/DELETE | `/sensors/:machineId`, POST `/sensors/:machine_id`, `/sensors/:id` |
+
+## Datos de sensor — `sensor_data.js` (activo), `sensor_data_original.js` (legado, no montado)
+| Método | Ruta | Notas |
+|---|---|---|
+| GET 🔓 | `/sensorData/:sensorID` | Último valor |
+| GET 🔓 | `/sensorsLatest?sensorIDs=1,2` | Último valor de varios (`DISTINCT ON`) |
+| GET 🔓 | `/sensorsData?sensors=&start=&end=&limit=&period=&aggregation=` | Serie; con `period`+`aggregation` agrupa (`minute,5_minutes,15_minutes,30_minutes,hour,5_hours,day` × `avg,max,min,median,sum,count`). **Opcional `maxPoints` (10–5000)**: sin `period`, agrupa en buckets automáticos (1 s … 1 semana) para devolver ≤ maxPoints puntos por sensor; requiere `start`/`end`; `aggregation` opcional (default `avg`); la respuesta agrega `downsampling: {maxPoints, aggregation, bucketSeconds}` y cada punto trae `id: null`, `date_time_end` y `comment` "Lapso de…". Sin `maxPoints` la respuesta es idéntica a la histórica. **Una query por sensor.** |
+| GET 🔓 | `/sensorsDataHM?sensors=&start=&end=&aggregation=` | Agregado día × hora para heatmap |
+| POST | `/sensorData` `{token, sensor_var, value, comment}` · `/sensorsData` (lote) | Ingesta → `handlers/sensor_data_handler.js` |
+| DELETE | `/sensorData/:id` | |
+| GET | `/sensorsData/export?type=excel|pdf&sensor=&start=&end=&period=&aggregation=` | `exportEndpoints.js` |
+
+## Dashboards — `dashboards.js`, `dashboardGroups.js`, `dashboard_data.js`
+Ver tabla en `mes/docs/dashboards-actual.md`. `mes_dashboards` = widget, `mes_dashboards_group` = dashboard. Las respuestas con `existError` ahora también traen `errorsExistFlag` (mismo valor).
+
+**GET / PUT `/dashboardsGroup/:id/settings`** (auth) — estilo del tablero (`services/iot/dashboard_group_settings.js`, columna `mes_dashboards_group.settings`).
+```jsonc
+// PUT body
+{ "settings": {
+  "appearance": { "theme": "dark" },                       // opcional: mismas claves que la apariencia de la organización
+  "style": { "bg": "#05022e", "textColor": "#ffffff", "pageBg": "#e9ecf3", "radius": 6, "shadow": "none" } } }
+// respuesta
+{ "errorsExistFlag": false, "message": "OK", "settings": { "appearance": {...}, "style": {...} }, "discarded": ["width: propiedad no permitida"] }
+```
+- `style`: solo claves de `style_sanitizer.js` (`bg`, `bg2`, `bgAngle`, `textColor`, `mutedColor`, `headerBg`, `headerText`, `borderColor`, `borderWidth`, `radius`, `shadow`, `font`, `titleSize`, `titleWeight`, `padding`, y de tablero `pageBg`, `pageBg2`, `pageAngle`). Colores hex/rgb(a)/transparent; números con rango; enums cerrados. No se guarda CSS libre.
+- GET 404 si el tablero no existe, 403 sin acceso; sin la columna → `available:false`. PUT: Admin/SuperAdmin; 409 sin la columna.
+- El estilo por widget va en `parameters.style` (mismo formato, sin `page*`), guardado con el `PUT /dashboards/:id` de siempre.
+
+**POST `/assets`** (auth) · **GET `/assets/:key`** (público) — imágenes de widgets Banner/Imagen (`services/iot/assets.js`, tabla `mes_assets`, BYTEA).
+```jsonc
+// POST body (JSON, máx. 4 MB; la imagen decodificada máx. 2 MB)
+{ "organization_id": 1, "name": "logo.png", "mime": "image/webp", "data": "<base64>" }
+// 201
+{ "errorsExistFlag": false, "message": "OK", "asset": { "key": "Xy3…", "mime": "image/webp", "size": 48211 } }
+```
+- Formatos: PNG, JPEG, WebP, GIF (se verifica la firma del archivo, no solo el `mime`). SVG no se acepta.
+- POST: 400 formato/tamaño, 403 sin acceso a la organización, 409 si falta la tabla.
+- GET devuelve los bytes con `Content-Type`, `Cache-Control: public, max-age=31536000, immutable`, `X-Content-Type-Options: nosniff`. Es público para que funcione en `<img src>`; la clave aleatoria (18 bytes) no se puede adivinar. 404 si no existe.
+- Montado antes de `express.json()` global (su parser propio admite 4 MB).
+
+**GET / PUT `/organizations/:id/dashboard-settings`** (auth) — apariencia general de dashboards de la organización (`services/iot/organization_dashboard_settings.js`).
+- GET → `{ available, settings }`; PUT body `{ settings: { theme, dashboardBg, widgetBg, cardRadius, headerStyle, titleAlign } }` (solo esas claves, validadas; colores hex).
+- Acceso: usuario en la organización (`mes_users_org`); PUT además rol `Admin`/`SuperAdmin`.
+- Si falta la columna `dashboard_settings`: GET `available:false` + `{}`; PUT 409.
+
+**PUT `/dashboards/layout`** (auth) — Fase 3: guarda posición/tamaño de varios widgets en una transacción (`services/iot/dashboard_layout.js`, montado antes de `dashboards.js` para que `/dashboards/:id` no lo capture).
+```jsonc
+// body
+{ "dashboard_group_id": 3, "items": [{ "dashboard_id": 10, "x": 0, "y": 0, "w": 6, "h": 9 }] }
+// respuesta
+{ "errorsExistFlag": false, "message": "OK", "updated": 1, "skipped": [] }
+```
+- Sin cambio de esquema: escribe `parameters.layout` (merge con `||`, conserva el resto) y además `col_size = w` e `index` (orden por fila/columna) para el renderer anterior.
+- Valida: grupo de una organización del usuario (`mes_users_org`, si no 403); widgets del grupo (los demás → `skipped`); `w` 1–12, `h` 1–48, máx. 200 items.
+- En el backend anterior esta URL caía en `PUT /dashboards/:id` (500 sin modificar nada); el front lo detecta y guarda widget por widget.
+
+**POST `/dashboards/data`** (auth, solo lectura) — datos de varios widgets en una llamada. Lógica en `sensor_queries.js` (las rutas de `sensor_data.js` no se tocaron).
+```jsonc
+// body
+{ "requests": [
+  { "key": "a", "kind": "latest",  "sensors": [1,2] },
+  { "key": "b", "kind": "series",  "sensors": [3], "start": "ISO", "end": "ISO", "maxPoints": 500, "aggregation": "avg" /* o period, limit */ },
+  { "key": "c", "kind": "heatmap", "sensors": [4], "start": "ISO", "end": "ISO", "aggregation": "max" } ] }
+// respuesta
+{ "errorsExistFlag": false, "items": {
+  "a": { "kind": "latest", "items": [{ "sensor_id", "sensor_name", "value", "date_time" }] },
+  "b": { "kind": "series", "items": [{ "sensor_id", "sensor_name", "data": [{ "id","value","comment","date_time_end","time" }] }], "bucketSeconds": 300, "aggregation": "avg" },
+  "c": { "error": "Sin acceso a sensores", "denied": [4] } } }
+```
+Límites: 100 requests, 200 sensores por request. Todos los `latest` se resuelven en una sola query. Solo sensores de organizaciones del usuario (`mes_users_org`); un error en un key no afecta a los demás.
+
+## Mantenimiento / Andon — `alerts.js`, `failtures.js`, `notifications.js`
+| Método | Ruta |
+|---|---|
+| GET | `/alerts/:companyId`, `/alertsByOrganizations/pendings`, `/alertsByOrganizations/finaliced`, `/alertsInterval/:id/:interval`, `/alertsIntervalBetween/:id/:start/:end`, `/alerts/check-active/:machineToken`, `/ping` |
+| POST | `/alerts` |
+| PUT | `/alerts/settings/update`, `/alerts/:alertId/attend`, `/repair`, `/failure` · DELETE `/alerts/:alertId` |
+| CRUD | `/failuresByCompany/:companyId`, `/failuresByOrganizations`, `/failures`, `/failures/:failureId` |
+| POST | `/registerPushToken`, `/customNotification` (FCM) |
+
+## Eventos (WIP) — `events.js`, `handlers/rule_engine.js`
+GET/POST `/events/rules`, GET/PUT/DELETE `/events/rules/:event_id`, PATCH `.../status`, POST `.../duplicate`, GET `/events/history`, `/events/rules/:event_id/history`. El rule engine se ejecuta tras cada inserción de dato.
+
+## ERP / Fusion — `services/fusion/*`
+| Módulo | Rutas principales |
+|---|---|
+| Integraciones | `/settings/:company`, `/settingsFusionExist/:company`, POST/PUT `/settingsFusion`, POST `/settings` |
+| Compañías / códigos | POST `/companies`; `/codes`, `/codes/:code`, `/verifyCode/:code`, PUT `/codes/:code/:companyId` |
+| Catálogos | `/organizations*`, `/items*`, `/shifts*`, `/workCenters*`, `/resourceMachines*`, `/orgResourceMachines/:organization` |
+| Órdenes de trabajo | `/workOrders/:organization`, POST `/workOrders`, `/workOrders/byNumber/:n`, `/workOrdersMachines`, `/WorkOrdersItems`, PUT/DELETE |
+| Campañas | `/campaign/:id`, `/campaigns/:work_center_id`, `/work-orders/without-campaign/*`, `/work-orders/assign-campaign`, `/update-sequence`, `/update-lot/:id`, `/unassign/:ids` |
+| Ejecución | PUT `/woCompleted/:organizationId`, GET `/lastWOCompleted/:organizationId` |
+| Despacho | `/dispatchPending/:org`, `/dispatchByShiftPending/:org`, `/dispatchByShftInterval/...`, `/dispatchByShftBetween/...`; `/workDispatch/batch`, `/workDispatch/byWorkOrder/:id`, `/byOrganization/:id`, `/history/...`, `/workDispatch/:id` |
+
+## MQTT
+- `/mqtt/status`, POST `/mqtt/publish` (`mqtt_routes.js`).
+- **Cliente** (`mqtt/mqtt_client.js`): conecta al broker de `mes_settings` (type `MQTT`). Topics `mes/+/erp/woCompleted`, `mes/+/iot/sensorData`, `mes/+/iot/sensorsData`; responde en `.../response`.
+- **Broker propio** (`iot/mqtt_broker.js`, Aedes TCP `MQTT_BROKER_PORT` o 1883): auth por `mes_machines.token`, reusa los mismos handlers.
+
+## WebSocket (`services/websocket/websocket.js`)
+Mismo servidor HTTP. El cliente envía `{ typews, ... }`:
+| typews | Campo | Función de envío |
+|---|---|---|
+| `sensor` | `sensor_id` (**uno por socket**, legado) | `notifySensorData(sensorId, {data:{sensorId,sensor_var,value,time}})` |
+| `sensor-subscribe` / `sensor-unsubscribe` | `sensors: [ids]` (varios por socket, máx. 1000) | mismo `notifySensorData`, mismo payload |
+| `alerts` | `organization_id` | `notifyAlert(org, payload, action)` |
+| `events` | `organization_id` | `notifyEvent` |
+| `workorders-new` / `workorders-advance` | `organization_id` | `notifyNewWorkOrders` / `notifyWorkOrdersAdvance` |
+
+
+## Duplicar / importar tableros (`dashboard_transfer.js`)
+
+| Método | Ruta | Body | Respuesta |
+|---|---|---|---|
+| POST | `/api/dashboardsGroup/:id/duplicate` | `{ name? }` (por defecto "<nombre> (copia)") | 201 `{ group: { dashboard_group_id, group_name, organization_id }, widgets }` |
+| POST | `/api/dashboardsGroup/:id/import` | `{ widgets: [{ name, color, borderFlag, dateRange, colSize, parameters }] }` | 201 `{ created }` · 400 si algún widget es inválido |
+
+Ambos: JWT + pertenecer a la organización del tablero; 404 si no existe, 403 sin acceso. Transacción (todo o nada).
+
+
+> 2026-12-03: `settings` de `/dashboardsGroup/:id/settings` acepta también `view: { density, refreshSec }` (valores en `sanitizeView`).

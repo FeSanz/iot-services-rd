@@ -1,0 +1,61 @@
+# CHANGELOG — iot-services-rd
+
+Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
+
+
+
+## 2026-12-03 — Vista por tablero en settings
+
+- `dashboard_group_settings.js`: nuevo `settings.view = { density: 'compact'|'normal'|'comfortable', refreshSec: 0|30|60|300|900 }` (`sanitizeView`). Lo demás igual. No requiere SQL (va en la columna JSONB `settings`).
+## 2026-12-03 — Duplicar e importar tableros
+
+- Nuevo `services/iot/dashboard_transfer.js`, montado en `index.js` antes de `dashboards.js`:
+  - `POST /api/dashboardsGroup/:id/duplicate` (body `{ name? }`): copia tablero + `settings` + widgets en una transacción.
+  - `POST /api/dashboardsGroup/:id/import` (body `{ widgets: [...] }`, máx. 200, `parameters` ≤ 64 KB c/u): inserta todo o nada; layout acotado a la cuadrícula.
+- Acceso: usuario de la organización del tablero (`mes_users_org`). Sin cambios de esquema. No requiere SQL.
+
+## 2026-12-03 — Estilo por tablero: GET/PUT /api/dashboardsGroup/:id/settings
+- `services/iot/dashboard_group_settings.js` (montado antes de `dashboardGroups.js`): guarda `{ appearance, style }` en `mes_dashboards_group.settings`. `appearance` se valida con `sanitizeSettings` (mismas claves que la organización) y `style` con `style_sanitizer.js` (lista cerrada; misma que el front `widget-style.ts`).
+- Acceso: usuario de la organización del tablero; PUT solo Admin/SuperAdmin. Lo descartado se devuelve en `discarded`.
+- SQL **ya aplicado** (2026-12-03, ver `bitacora-bd.md`): `ALTER TABLE mes_dashboards_group ADD COLUMN IF NOT EXISTS settings JSONB NOT NULL DEFAULT '{}'`.
+
+## 2026-12-03 — Imágenes de widgets: POST/GET /api/assets + tabla mes_assets
+- `services/iot/assets.js`: `POST /api/assets` (auth + acceso a la organización; PNG/JPG/WebP/GIF verificados por firma; máx. 2 MB; sin SVG) y `GET /api/assets/:key` (público por clave aleatoria de 24 caracteres; caché 1 año `immutable`, `nosniff`).
+- Se monta en `index.js` **antes** de `express.json()` global (límite 100 KB) con su propio parser de 4 MB; no cambia el límite del resto de rutas.
+- SQL **ya aplicado** (2026-12-03, ver `bitacora-bd.md`): `CREATE TABLE mes_assets` + `idx_assets_organization`. Copiado en `assets/db/tables.sql` e `indices.sql`.
+- Lo usan los widgets Banner e Imagen del front.
+
+## 2026-12-03 — Bitácora de BD
+- **Nuevo** `docs/bitacora-bd.md` (registro de todas las operaciones en la BD) y `scripts/db/schema-snapshot.js` (foto del esquema, solo lectura).
+
+## 2026-12-03 — SQL aplicado: mes_organizations.dashboard_settings
+- Ejecutado `ALTER TABLE mes_organizations ADD COLUMN IF NOT EXISTS dashboard_settings JSONB NOT NULL DEFAULT '{}'::jsonb;` (12 organizaciones con `{}` = apariencia por defecto). Autorizado por el usuario; todo es aún de prueba.
+
+## 2026-12-03 — Esquema real documentado
+- `docs/esquema-bd.md` generado con consultas de solo lectura. La BD del `.env` es la única (datos de prueba). En producción ya existen `idx_sensor_data_sensor_time` y las tablas `mes_event_*`; falta `mes_organizations.dashboard_settings`.
+
+## 2026-12-03 — Apariencia de dashboards por organización
+- **Nuevo** `services/iot/organization_dashboard_settings.js` (GET/PUT `/organizations/:id/dashboard-settings`), montado en `index.js`.
+- **Requiere SQL en Render** (aditivo): `ALTER TABLE mes_organizations ADD COLUMN IF NOT EXISTS dashboard_settings JSONB NOT NULL DEFAULT '{}'::jsonb;` (en `indices.sql`; también en `tables.sql` para instalaciones nuevas). Sin la columna el endpoint responde valores por defecto / 409, sin errores.
+
+## 2026-12-03 — Dashboards Fase 3: PUT /dashboards/layout
+- **Nuevo** `services/iot/dashboard_layout.js` montado en `index.js` antes de `dashboards.js`: guarda `parameters.layout` {x,y,w,h} + `col_size` + `index` de varios widgets en una transacción, con control de acceso por organización.
+- **No requiere SQL** (sin cambios de esquema). Probado con BD simulada (`normalizeItem`, 400/403, skipped, merge de `parameters`).
+
+## 2026-12-03 — Dashboards Fase 1: batch, WS multi-sensor, envelope
+- **Nuevo** `POST /api/dashboards/data` (`services/iot/dashboard_data.js` + `services/iot/sensor_queries.js`): datos de todos los widgets en una llamada, con auth y validación de acceso por organización. Montado en `index.js`.
+- **WebSocket**: `sensor-subscribe` / `sensor-unsubscribe` con lista de sensores por socket; `notifySensorData` atiende ambos esquemas. `sensor` (uno por socket) sin cambios.
+- **dashboards.js**: donde había `existError` se agrega `errorsExistFlag` con el mismo valor (no se quitó nada).
+- **No-ruptura**: rutas y payloads existentes intactos. Verificado: suscripción legado recibe igual; batch `latest` == `sensorsLatest` y `series` crudo == `sensorsData` (mismo JSON); sensores ajenos rechazados; sin token → 401. Solo SELECT contra la BD.
+- **SQL en Render**: no requiere (el índice del punto 1 sigue pendiente y acelera también el batch).
+
+## 2026-12-03 — Dashboards Fase 1, punto 1: índice + downsampling opcional
+- **Qué**: `GET /sensorsData` acepta el parámetro opcional `maxPoints` (10–5000) que agrupa la serie en buckets automáticos según el rango (`aggregation` opcional, default `avg`) y agrega `downsampling` a la respuesta. Nuevo índice `idx_sensor_data_sensor_time (sensor_id, date_time DESC)`.
+- **Por qué**: las gráficas de rangos largos descargaban todos los puntos crudos; las consultas por rango no tenían índice adecuado.
+- **No-ruptura**: sin `maxPoints` la respuesta es byte a byte igual a la anterior (verificado comparando versión vieja vs nueva con los mismos requests en `sensorsData` raw/limit/agrupado, `sensorData/:id` y `sensorsLatest`). Ingesta sin cambios. El `for` de una query por sensor se dejó igual a propósito.
+- **Archivos**: `services/iot/sensor_data.js`, `assets/db/indices.sql`, `assets/db/tables.sql`.
+- **SQL en Render**: ⚠️ pendiente — ejecutar el `CREATE INDEX CONCURRENTLY` de `indices.sql` (fuera de transacción) y verificar `indisvalid`.
+
+## 2026-12-03 — Documentación inicial
+- Se crea `docs/` (README, api, base-de-datos, CHANGELOG). Sin cambios de código.
+- Estado al documentar: módulo Eventos sin commit (`services/iot/events.js`, `services/handlers/rule_engine.js`, tablas `MES_EVENT_*` pendientes de aplicar en Render).
