@@ -101,7 +101,7 @@ router.post('/dashboards', authenticateToken, async (req, res) => {
         );
 
         res.status(201).json({
-            existError: false,
+            existError: false, errorsExistFlag: false,
             message: 'OK',
             items: result.rows[0]
         });
@@ -151,17 +151,17 @@ router.post('/dashboardsDuplicate/:id', authenticateToken, async (req, res) => {
         );
 
         if (result.rowCount === 0) {
-            return res.status(404).json({ existError: true, message: 'Dashboard no encontrado' });
+            return res.status(404).json({ existError: true, errorsExistFlag: true, message: 'Dashboard no encontrado' });
         }
 
         res.status(201).json({
-            existError: false,
+            existError: false, errorsExistFlag: false,
             message: 'Dashboard duplicado con éxito',
             items: result.rows[0]
         });
     } catch (error) {
         console.error('Error al duplicar dashboard:', error);
-        res.status(500).json({ existError: true, message: 'Error al duplicar el dashboard' });
+        res.status(500).json({ existError: true, errorsExistFlag: true, message: 'Error al duplicar el dashboard' });
     }
 });
 //Eliminar dashboards
@@ -324,7 +324,7 @@ router.put('/dashboards/multiple', authenticateToken, async (req, res) => {
 
         if (updatedItems.length === 0) {
             return res.status(404).json({
-                existError: true,
+                existError: true, errorsExistFlag: true,
                 message: 'Ningún dashboard fue encontrado',
             });
         }
@@ -359,7 +359,7 @@ router.put('/dashboards/:id', authenticateToken, async (req, res) => {
 
         if (result.rows.length === 0) {
             return res.status(404).json({
-                existError: true,
+                existError: true, errorsExistFlag: true,
                 message: 'Dashboard no encontrado',
             });
         }

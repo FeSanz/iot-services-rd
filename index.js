@@ -20,6 +20,8 @@ app.use(cors({
 }));
 
 app.use(cors());
+// Imágenes de widgets: antes de express.json() global porque su POST usa un límite de 4 MB
+app.use('/api', require('./services/iot/assets'));
 app.use(express.json());
 
 app.use('/api', require('./services/iot/auth'));
@@ -33,6 +35,11 @@ app.use('/api', require('./services/iot/alerts'));
 app.use('/api', require('./services/iot/failtures'));
 app.use('/api', require('./services/iot/notifications'));
 
+app.use('/api', require('./services/iot/dashboard_data')); // POST /dashboards/data (batch, solo lectura)
+app.use('/api', require('./services/iot/organization_dashboard_settings')); // GET/PUT /organizations/:id/dashboard-settings
+app.use('/api', require('./services/iot/dashboard_layout')); // PUT /dashboards/layout (antes de /dashboards/:id)
+app.use('/api', require('./services/iot/dashboard_group_settings')); // GET/PUT /dashboardsGroup/:id/settings
+app.use('/api', require('./services/iot/dashboard_transfer')); // POST /dashboardsGroup/:id/duplicate | /import
 app.use('/api', require('./services/iot/dashboards'));
 app.use('/api', require('./services/iot/dashboardGroups'));
 
