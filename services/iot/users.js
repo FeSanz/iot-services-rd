@@ -3,26 +3,60 @@ const router = express.Router();
 const authenticateToken = require('../../middleware/authenticateToken');
 const tokenService = require('../../middleware/tokenService');
 const pool = require('../../database/pool');
+const { hashPassword } = require('../../lib/passwords');
+const { requireRole, companyOf, isSetupMode, ADMIN_ROLES } = require('../../middleware/roles');
+
+// Seguridad (2026-12-03):
+//  - Ver usuarios: Admin, SuperAdmin o AccessManager, solo de su compañía. La contraseña ya no se devuelve (password: '').
+//  - Crear / editar / activar / eliminar: Admin o SuperAdmin, solo usuarios y organizaciones de su compañía.
+//    Solo un SuperAdmin crea, edita o asigna el rol SuperAdmin. Nadie se desactiva, se elimina ni se cambia el rol a sí mismo.
+//  - Contraseñas: se guarda el hash (lib/passwords.js). Al editar, vacía o igual a la guardada = se conserva.
+//  - Configuración inicial (sin ningún SuperAdmin): el token de /getToken puede crear el primer usuario.
+
+const VIEW_ROLES = ['Admin', 'SuperAdmin', 'AccessManager'];
+const VALID_ROLES = ['SuperAdmin', 'Admin', 'Viewer', 'Andon', 'AccessManager'];
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const deny = (res, status, message) => res.status(status).json({ errorsExistFlag: true, message, error: message });
+
+/** Ids de organización (de la lista recibida) que pertenecen a la compañía. */
+async function orgsInCompany(client, companyId, organizations) {
+    const ids = Array.from(new Set((Array.isArray(organizations) ? organizations : [])
+        .map(o => parseInt(o && o.org_id, 10)).filter(n => Number.isInteger(n) && n > 0)));
+    if (!ids.length || !companyId) return [];
+    const r = await client.query('SELECT organization_id FROM mes_organizations WHERE company_id = $1 AND organization_id = ANY($2)', [companyId, ids]);
+    return r.rows.map(x => x.organization_id);
+}
+
+/** Usuario objetivo dentro de la compañía de quien edita (o null). */
+async function targetInCompany(client, userId, companyId) {
+    if (!Number.isInteger(userId) || !companyId) return null;
+    const r = await client.query(`
+        SELECT u.user_id, u.role, u.password FROM mes_users u
+        WHERE u.user_id = $1 AND EXISTS (
+            SELECT 1 FROM mes_users_org uo JOIN mes_organizations o ON o.organization_id = uo.organization_id
+            WHERE uo.user_id = u.user_id AND o.company_id = $2)`, [userId, companyId]);
+    return r.rows[0] || null;
+}
+
+const isSetupToken = (req) => req.user && req.user.setup === true && Number(req.user.user_id) === 0;
 
 //obtener usuarios por organización
-router.get('/users', authenticateToken, async (req, res) => {
+router.get('/users', authenticateToken, requireRole(...VIEW_ROLES), async (req, res) => {
     const { organizations, company_id } = req.query;
 
     try {
+        const myCompany = await companyOf(req.user.user_id);
+        if (!myCompany) return deny(res, 403, 'Tu usuario no tiene compañía');
         let orgArray = [];
 
         if (company_id) {
-            // Buscar todas las organizaciones que pertenecen a la compañía
-            const orgsResult = await pool.query(
-                `SELECT organization_id FROM mes_organizations WHERE company_id = $1`,
-                [company_id]
-            );
+            if (Number(company_id) !== Number(myCompany)) return deny(res, 403, 'No puedes ver usuarios de otra compañía');
+            const orgsResult = await pool.query(`SELECT organization_id FROM mes_organizations WHERE company_id = $1`, [myCompany]);
             orgArray = orgsResult.rows.map(row => row.organization_id);
         } else if (organizations) {
-            orgArray = organizations
-                .split(',')
-                .map(id => parseInt(id.trim()))
-                .filter(id => !isNaN(id));
+            const asked = String(organizations).split(',').map(id => ({ org_id: id.trim() }));
+            orgArray = await orgsInCompany(pool, myCompany, asked);
         }
 
         if (orgArray.length === 0) {
@@ -32,9 +66,10 @@ router.get('/users', authenticateToken, async (req, res) => {
             });
         }
 
+        // password: '' → el frontend anterior (que la decodificaba para editar) sigue abriendo el formulario
         const query = `
-            SELECT 
-                u.user_id, u.name, u.email, u.role, u.type, u.level, u.rfid, u.password, u.enabled_flag,
+            SELECT
+                u.user_id, u.name, u.email, u.role, u.type, u.level, u.rfid, '' AS password, u.enabled_flag,
                 json_agg(DISTINCT jsonb_build_object('org_id', o.organization_id, 'org_name', o.name, 'org_code', o.code)) AS organizations
             FROM mes_users u
             JOIN mes_users_org uo ON u.user_id = uo.user_id
@@ -62,24 +97,40 @@ router.post('/users', authenticateToken, async (req, res) => {
     const { role, name, type, password, email, enabled_flag, organizations } = req.body;
     const client = await pool.connect();
     try {
+        const setup = isSetupToken(req) && await isSetupMode();
+        if (!setup && !ADMIN_ROLES.includes(req.user.role)) return deny(res, 403, 'No tienes permiso para esta acción');
+        if (!VALID_ROLES.includes(role)) return deny(res, 400, 'Rol no válido');
+        if (role === 'SuperAdmin' && req.user.role !== 'SuperAdmin') return deny(res, 403, 'Solo un Super Administrador asigna ese rol');
+        if (!String(name || '').trim()) return deny(res, 400, 'Falta el nombre');
+        if (!EMAIL.test(String(email || '').trim())) return deny(res, 400, 'Correo no válido');
+        if (!password) return deny(res, 400, 'Falta la contraseña');
+
+        const dup = await client.query('SELECT 1 FROM mes_users WHERE LOWER(email) = LOWER($1)', [String(email).trim()]);
+        if (dup.rowCount) return deny(res, 409, 'Ya existe un usuario con ese correo');
+
+        let orgIds;
+        if (setup) {
+            orgIds = (organizations || []).map(o => parseInt(o.org_id, 10)).filter(n => !isNaN(n));
+        } else {
+            orgIds = await orgsInCompany(client, await companyOf(req.user.user_id), organizations);
+        }
+        if (!orgIds.length) return deny(res, 400, 'Elige al menos una organización de tu compañía');
+
         await client.query('BEGIN');
-        // 1. Insertar usuario
+        // 1. Insertar usuario (con hash de la contraseña)
         const insertUserResult = await client.query(
             `INSERT INTO mes_users (role, name, type, password, email, enabled_flag)
        VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING user_id`,
-            [role, name, type, password, email, enabled_flag || 'Y']
+            [role, String(name).trim(), type || 'USER', hashPassword(password), String(email).trim(), enabled_flag === 'N' ? 'N' : 'Y']
         );
         const user_id = insertUserResult.rows[0].user_id;
         // 2. Insertar relaciones user-org
-        for (const org of organizations) {
-            const orgId = parseInt(org.org_id);
-            if (!isNaN(orgId)) {
-                await client.query(
-                    `INSERT INTO mes_users_org (user_id, organization_id) VALUES ($1, $2)`,
-                    [user_id, orgId]
-                );
-            }
+        for (const orgId of orgIds) {
+            await client.query(
+                `INSERT INTO mes_users_org (user_id, organization_id) VALUES ($1, $2)`,
+                [user_id, orgId]
+            );
         }
         await client.query('COMMIT');
         res.status(201).json({
@@ -89,7 +140,7 @@ router.post('/users', authenticateToken, async (req, res) => {
         });
 
     } catch (error) {
-        await client.query('ROLLBACK');
+        await client.query('ROLLBACK').catch(() => {});
         console.error('Error al crear usuario:', error);
         res.status(500).json({ error: 'Error al crear usuario' });
     } finally {
@@ -98,7 +149,7 @@ router.post('/users', authenticateToken, async (req, res) => {
 });
 
 // Force logout - Admin solamente
-router.get('/force-logout/:userId', (req, res) => {
+router.get('/force-logout/:userId', authenticateToken, requireRole(...ADMIN_ROLES), (req, res) => {
     try {
         const userId = parseInt(req.params.userId);
 
@@ -124,43 +175,59 @@ router.get('/force-logout/:userId', (req, res) => {
     }
 });
 
-router.put('/users/:user_id', authenticateToken, async (req, res) => {
-    const { user_id } = req.params;
+router.put('/users/:user_id', authenticateToken, requireRole(...ADMIN_ROLES), async (req, res) => {
+    const user_id = parseInt(req.params.user_id, 10);
     const { role, name, type, password, email, enabled_flag, organizations } = req.body;
 
     const client = await pool.connect();
 
     try {
+        const myCompany = await companyOf(req.user.user_id);
+        const target = await targetInCompany(client, user_id, myCompany);
+        if (!target) return deny(res, 404, 'Usuario no encontrado');
+        const isSelf = user_id === Number(req.user.user_id);
+        const amSuper = req.user.role === 'SuperAdmin';
+        if (!VALID_ROLES.includes(role)) return deny(res, 400, 'Rol no válido');
+        if (!amSuper && (target.role === 'SuperAdmin' || role === 'SuperAdmin')) return deny(res, 403, 'Solo un Super Administrador edita ese rol');
+        if (isSelf && role !== target.role) return deny(res, 400, 'No puedes cambiar tu propio rol');
+        if (isSelf && enabled_flag === 'N') return deny(res, 400, 'No puedes desactivarte a ti mismo');
+        if (!String(name || '').trim()) return deny(res, 400, 'Falta el nombre');
+        if (!EMAIL.test(String(email || '').trim())) return deny(res, 400, 'Correo no válido');
+        const dup = await client.query('SELECT 1 FROM mes_users WHERE LOWER(email) = LOWER($1) AND user_id <> $2', [String(email).trim(), user_id]);
+        if (dup.rowCount) return deny(res, 409, 'Ya existe un usuario con ese correo');
+
+        const orgIds = await orgsInCompany(client, myCompany, organizations);
+        if (!orgIds.length) return deny(res, 400, 'Elige al menos una organización de tu compañía');
+
+        // Contraseña: vacía o la misma guardada → se conserva; otra → hash nuevo
+        const keep = !password || password === target.password;
+        const newPassword = keep ? target.password : hashPassword(password);
+
         await client.query('BEGIN');
 
-        // 1. Actualizar usuario (contraseña vacía = se conserva la actual; 2026-12-03)
+        // 1. Actualizar usuario
         await client.query(
-            `UPDATE mes_users 
-       SET role = $1, name = $2, type = $3, password = COALESCE(NULLIF($4, ''), password), email = $5, enabled_flag = $6
+            `UPDATE mes_users
+       SET role = $1, name = $2, type = $3, password = $4, email = $5, enabled_flag = $6
        WHERE user_id = $7`,
-            [role, name, type, password, email, enabled_flag || 'Y', user_id]
+            [role, String(name).trim(), type || 'USER', newPassword, String(email).trim(), enabled_flag === 'N' ? 'N' : 'Y', user_id]
         );
 
-
-        // 2. Eliminar relaciones antiguas
-        await client.query(
-            `DELETE FROM mes_users_org WHERE user_id = $1`,
-            [user_id]
-        );
+        // 2. Relaciones: se reemplazan solo las de esta compañía (las de otras compañías se respetan)
+        await client.query(`
+            DELETE FROM mes_users_org WHERE user_id = $1
+              AND organization_id IN (SELECT organization_id FROM mes_organizations WHERE company_id = $2)`, [user_id, myCompany]);
 
         // 3. Insertar nuevas relaciones
-        for (const org of organizations) {
-            const orgId = parseInt(org.org_id);
-            if (!isNaN(orgId)) {
-                await client.query(
-                    `INSERT INTO mes_users_org (user_id, organization_id) VALUES ($1, $2)`,
-                    [user_id, orgId]
-                );
-            }
+        for (const orgId of orgIds) {
+            await client.query(
+                `INSERT INTO mes_users_org (user_id, organization_id) VALUES ($1, $2)`,
+                [user_id, orgId]
+            );
         }
         await client.query('COMMIT');
 
-        tokenService.revokeAllUserTokens(parseInt(user_id));
+        tokenService.revokeAllUserTokens(user_id);
         res.status(200).json({
             errorsExistFlag: false,
             message: 'OK',
@@ -168,7 +235,7 @@ router.put('/users/:user_id', authenticateToken, async (req, res) => {
         });
 
     } catch (error) {
-        await client.query('ROLLBACK');
+        await client.query('ROLLBACK').catch(() => {});
         console.error('Error al actualizar usuario:', error);
         res.status(500).json({ error: 'Error al actualizar usuario' });
     } finally {
@@ -176,9 +243,8 @@ router.put('/users/:user_id', authenticateToken, async (req, res) => {
     }
 });
 
-router.put('/users/:user_id/status', authenticateToken, async (req, res) => {
-    const { user_id } = req.params;
-    userId = parseInt(user_id);
+router.put('/users/:user_id/status', authenticateToken, requireRole(...ADMIN_ROLES), async (req, res) => {
+    const user_id = parseInt(req.params.user_id, 10);
     const { enabled_flag } = req.body;
 
     if (!['Y', 'N'].includes(enabled_flag)) {
@@ -186,6 +252,11 @@ router.put('/users/:user_id/status', authenticateToken, async (req, res) => {
     }
 
     try {
+        const target = await targetInCompany(pool, user_id, await companyOf(req.user.user_id));
+        if (!target) return deny(res, 404, 'Usuario no encontrado');
+        if (target.role === 'SuperAdmin' && req.user.role !== 'SuperAdmin') return deny(res, 403, 'Solo un Super Administrador cambia a otro Super Administrador');
+        if (user_id === Number(req.user.user_id) && enabled_flag === 'N') return deny(res, 400, 'No puedes desactivarte a ti mismo');
+
         const result = await pool.query(
             `UPDATE mes_users SET enabled_flag = $1 WHERE user_id = $2 RETURNING user_id`,
             [enabled_flag, user_id]
@@ -194,7 +265,6 @@ router.put('/users/:user_id/status', authenticateToken, async (req, res) => {
         if (result.rowCount === 0) {
             return res.status(404).json({ error: 'Usuario no encontrado' });
         }
-
 
         tokenService.revokeAllUserTokens(user_id);
         res.status(200).json({
@@ -208,11 +278,16 @@ router.put('/users/:user_id/status', authenticateToken, async (req, res) => {
     }
 });
 
-router.delete('/users/:id', authenticateToken, async (req, res) => {
-    const userId = req.params.id;
+router.delete('/users/:id', authenticateToken, requireRole(...ADMIN_ROLES), async (req, res) => {
+    const userId = parseInt(req.params.id, 10);
     const client = await pool.connect();
 
     try {
+        const target = await targetInCompany(client, userId, await companyOf(req.user.user_id));
+        if (!target) return deny(res, 404, 'Usuario no encontrado');
+        if (target.role === 'SuperAdmin' && req.user.role !== 'SuperAdmin') return deny(res, 403, 'Solo un Super Administrador elimina a otro Super Administrador');
+        if (userId === Number(req.user.user_id)) return deny(res, 400, 'No puedes eliminarte a ti mismo');
+
         await client.query('BEGIN');
 
         // 1. Eliminar relaciones con organizaciones
@@ -221,9 +296,9 @@ router.delete('/users/:id', authenticateToken, async (req, res) => {
             [userId]
         );
 
-        // 2. Eliminar usuario
+        // 2. Eliminar usuario (sin devolver la contraseña)
         const result = await client.query(
-            'DELETE FROM mes_users WHERE user_id = $1 RETURNING *',
+            'DELETE FROM mes_users WHERE user_id = $1 RETURNING user_id, name, email, role',
             [userId]
         );
 
@@ -236,6 +311,7 @@ router.delete('/users/:id', authenticateToken, async (req, res) => {
         }
 
         await client.query('COMMIT');
+        tokenService.revokeAllUserTokens(userId);
         res.json({
             errorsExistFlag: false,
             message: 'OK',
@@ -243,7 +319,7 @@ router.delete('/users/:id', authenticateToken, async (req, res) => {
         });
 
     } catch (error) {
-        await client.query('ROLLBACK');
+        await client.query('ROLLBACK').catch(() => {});
         console.error('Error al eliminar usuario:', error);
         res.status(500).json({
             errorsExistFlag: true,
@@ -254,7 +330,7 @@ router.delete('/users/:id', authenticateToken, async (req, res) => {
     }
 });
 
-//Obtener cantidad de usuarios superAdmin
+//Obtener cantidad de usuarios superAdmin (público: la app lo usa para saber si falta la configuración inicial)
 router.get('/userNumber', async (req, res) => {
     try {
         const query = `SELECT COUNT(*) AS user_count FROM MES_USERS WHERE ROLE = 'SuperAdmin'`;

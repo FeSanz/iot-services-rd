@@ -10,6 +10,11 @@ Reglas: solo DDL aditivo sin confirmación; nada destructivo sin preguntar; cada
 
 ## 2026-12-03
 
+### DATOS — prueba de seguridad de usuarios (servidor temporal, puerto 3005)
+- Se creó el usuario de prueba `ZZ Prueba Seguridad` (Viewer, org 2) con contraseña con hash (`scrypt$…`), se probó login, edición sin contraseña (hash conservado) y permisos; se **eliminó** al final (`DELETE FROM mes_users_org/mes_users WHERE user_id = <id>` vía `DELETE /users/:id`). Verificado: 0 usuarios con ese correo.
+- `node scripts/hash-passwords.js` en modo de solo lectura: `SELECT user_id, password FROM mes_users` → 18 contraseñas sin hash. **No se aplicó** (ver CHANGELOG: correr con `--apply` cuando Render tenga esta versión).
+- Lecturas: usuarios por compañía, conteo de SuperAdmin, login.
+
 ### DATOS — secuencia de organizaciones y prueba de organizaciones (servidor temporal, puerto 3005)
 - **Secuencia**: al crear una organización de prueba, `INSERT` falló con `duplicate key (organization_id)=(13)`: la secuencia iba un paso atrás del máximo (también afectaba al alta de Registros → Organizaciones). Se resincronizó:
   ```sql

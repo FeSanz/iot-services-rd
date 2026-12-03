@@ -4,6 +4,16 @@ Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos cla
 
 
 
+## 2026-12-03 — Seguridad de usuarios
+
+- **Contraseñas con hash** (`lib/passwords.js`, scrypt de Node, sin dependencias). Altas y cambios guardan el hash; el login acepta hash y contraseñas anteriores.
+- `GET /users` ya **no devuelve la contraseña** (`password: ''`). `PUT /users/:id`: vacía o igual a la guardada = se conserva.
+- **Permisos** (`middleware/roles.js`): ver usuarios = Admin/SuperAdmin/AccessManager de su compañía; crear/editar/estado/eliminar = Admin/SuperAdmin, solo dentro de su compañía; solo SuperAdmin toca el rol SuperAdmin; nadie se cambia el rol, se desactiva ni se elimina a sí mismo; correo único (409). `force-logout` ahora pide sesión de admin.
+- `/getToken` (token de SuperAdmin sin login) **solo funciona en la configuración inicial** (sin ningún SuperAdmin) y dura 30 min. `POST /companies`: solo en configuración inicial o SuperAdmin.
+- Organizaciones (`services/fusion/organizations.js`): crear/editar = Admin/SuperAdmin; eliminar = SuperAdmin.
+- **Login**: mensaje único "Usuario o contraseña incorrectos" y 8 intentos fallidos → espera de 15 min (en memoria, por correo + IP).
+- **Orden para Render**: 1) desplegar este backend, 2) desplegar el frontend, 3) `node scripts/hash-passwords.js --apply` (pasa a hash las 18 contraseñas actuales), 4) opcional `PASSWORD_REHASH_ON_LOGIN=true`. Mientras un backend anterior use la misma BD, no correr el paso 3: no podría validar los hashes (los usuarios creados o con contraseña cambiada desde esta versión tampoco).
+
 ## 2026-12-03 — Organizaciones para el SuperAdmin
 
 - Nuevo `services/iot/org_admin.js` (montado tras `users`): `GET /admin/company`, `GET/POST /admin/organizations`, `PUT /admin/organizations/:id/members`. Solo SuperAdmin (403 a otros), solo dentro de su compañía.
