@@ -10,6 +10,20 @@ Reglas: solo DDL aditivo sin confirmación; nada destructivo sin preguntar; cada
 
 ## 2026-12-03
 
+### DATOS — secuencia de organizaciones y prueba de organizaciones (servidor temporal, puerto 3005)
+- **Secuencia**: al crear una organización de prueba, `INSERT` falló con `duplicate key (organization_id)=(13)`: la secuencia iba un paso atrás del máximo (también afectaba al alta de Registros → Organizaciones). Se resincronizó:
+  ```sql
+  SELECT setval('public.mes_organizations_organization_id_seq', (SELECT MAX(organization_id) FROM mes_organizations), true); -- → 13
+  ```
+  Las demás secuencias revisadas (`mes_users_org`, `mes_users`, `mes_companies`) ya coincidían con su máximo.
+- **Prueba de `/admin/organizations`** (usuario SuperAdmin de pruebas): se creó `ZZ_PRUEBA` (id 14) con los usuarios 1 y 19, se probó código duplicado (409), cambio de miembros (quitar/agregar al 19) y se **borró** al final:
+  ```sql
+  DELETE FROM mes_users_org WHERE organization_id = 14;   -- 2 filas
+  DELETE FROM mes_organizations WHERE organization_id = 14; -- 1 fila
+  ```
+  Verificado: 0 organizaciones `ZZ_PRUEBA`. El id 14 queda consumido en la secuencia (normal).
+- Lecturas: `GET /admin/company`, `GET /admin/organizations`, `GET users?company_id=1`, `GET organizations/1`.
+
 ### DATOS — prueba del tamaño de contenido (UI, tablero 7)
 Botones − / + del widget 88 (termómetro) en "Organizar" → `PUT /dashboards/88` (UPDATE de `parameters` con `contentScale`): 80 % y de vuelta a normal. Estado final: `parameters.contentScale = ''` (equivale a normal); el resto de `parameters` sin cambios.
 

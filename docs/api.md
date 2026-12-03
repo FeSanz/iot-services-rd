@@ -11,6 +11,18 @@ Base: `/api`. Auth: `Authorization: Bearer <JWT>` (`middleware/authenticateToken
 | GET/POST | `/users` · PUT `/users/:user_id` · PUT `/users/:user_id/status` · DELETE `/users/:id` |
 | GET | `/force-logout/:userId` (revoca tokens en memoria) · `/userNumber` |
 
+`PUT /users/:user_id`: si `password` llega vacío se conserva la actual (2026-12-03).
+
+### Organizaciones de la compañía — `org_admin.js` (SuperAdmin, 2026-12-03)
+| Método | Ruta | Notas |
+|---|---|---|
+| GET | `/admin/company` | Compañía del usuario con la misma forma que en el login (`Organizations`, `Settings`); sirve para refrescar la sesión. Cualquier usuario autenticado. |
+| GET | `/admin/organizations` | Organizaciones de la compañía con `UserIds` (miembros). |
+| POST | `/admin/organizations` | `{code, name, location?, work_method?: 'PROCESOS'\|'DISCRETA', user_ids?}` → 201 `{organization_id, user_ids}`. Liga al creador. Código repetido → 409. Solo liga usuarios de la misma compañía. |
+| PUT | `/admin/organizations/:id/members` | `{user_ids}` reemplaza los miembros. Nunca quita al SuperAdmin que edita ni a quien solo tiene esa organización (`kept_only_org`). |
+
+Otros roles → 403. La compañía del usuario = la de sus organizaciones (la menor si hay varias).
+
 ## Máquinas y sensores — `machines.js`, `sensors.js`
 | Método | Ruta |
 |---|---|

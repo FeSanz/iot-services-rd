@@ -4,6 +4,12 @@ Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos cla
 
 
 
+## 2026-12-03 — Organizaciones para el SuperAdmin
+
+- Nuevo `services/iot/org_admin.js` (montado tras `users`): `GET /admin/company`, `GET/POST /admin/organizations`, `PUT /admin/organizations/:id/members`. Solo SuperAdmin (403 a otros), solo dentro de su compañía.
+- `users.js`: `PUT /users/:id` conserva la contraseña si llega vacía (compatible con el frontend anterior, que siempre la manda).
+- BD: se resincronizó la secuencia de `mes_organizations` (fallaba el alta con "duplicate key"). Ver bitácora. La BD del `.env` es la de Render: ya quedó aplicado, **no requiere SQL**.
+
 ## 2026-12-03 — settings.view.fit
 
 - `dashboard_group_settings.js`: `view.fit = 'screen' | 'fixed'` (alto de fila adaptable o fijo). No requiere SQL.

@@ -26,6 +26,7 @@ app.use(express.json());
 
 app.use('/api', require('./services/iot/auth'));
 app.use('/api', require('./services/iot/users'));
+app.use('/api', require('./services/iot/org_admin')); // /admin/company | /admin/organizations (SuperAdmin)
 
 app.use('/api', require('./services/iot/machines'));
 app.use('/api', require('./services/iot/sensor_data'));

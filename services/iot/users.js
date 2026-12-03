@@ -133,10 +133,10 @@ router.put('/users/:user_id', authenticateToken, async (req, res) => {
     try {
         await client.query('BEGIN');
 
-        // 1. Actualizar usuario
+        // 1. Actualizar usuario (contraseña vacía = se conserva la actual; 2026-12-03)
         await client.query(
             `UPDATE mes_users 
-       SET role = $1, name = $2, type = $3, password = $4, email = $5, enabled_flag = $6
+       SET role = $1, name = $2, type = $3, password = COALESCE(NULLIF($4, ''), password), email = $5, enabled_flag = $6
        WHERE user_id = $7`,
             [role, name, type, password, email, enabled_flag || 'Y', user_id]
         );
