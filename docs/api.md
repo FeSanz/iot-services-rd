@@ -138,7 +138,7 @@ Mismo servidor HTTP. El cliente envía `{ typews, ... }`:
 Ambos: JWT + pertenecer a la organización del tablero; 404 si no existe, 403 sin acceso. Transacción (todo o nada).
 
 
-> 2026-12-03: `settings` de `/dashboardsGroup/:id/settings` acepta también `view: { density, refreshSec }` (valores en `sanitizeView`).
+> 2026-12-03: `settings` de `/dashboardsGroup/:id/settings` acepta también `view: { density, refreshSec, fit }` (valores en `sanitizeView`; `fit`: `screen` | `fixed`).
 
 ## Secciones de tablero (`dashboard_sections.js`) — Fase 4
 

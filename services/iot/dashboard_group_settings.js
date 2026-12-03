@@ -7,7 +7,7 @@
  *    título); lo que se defina aquí reemplaza al valor de la organización solo en este tablero.
  *  - style: propiedades de estilo validadas (style_sanitizer.js) que heredan todos los widgets del
  *    tablero; cada widget puede sobrescribirlas en parameters.style.
- *  - view: { density: 'compact'|'normal'|'comfortable', refreshSec: 0|30|60|300|900 } (Fase 6b).
+ *  - view: { density: 'compact'|'normal'|'comfortable', refreshSec: 0|30|60|300|900, fit: 'screen'|'fixed' } (Fase 6b).
  *
  * Guardado en mes_dashboards_group.settings (JSONB, aplicada 2026-12-03). Si la columna no existe:
  * GET → available:false, PUT → 409. Acceso: usuario de la organización del tablero; PUT: Admin/SuperAdmin.
@@ -33,6 +33,7 @@ function sanitizeView(input) {
     const out = {};
     if (DENSITIES.includes(v.density)) out.density = v.density;
     if (REFRESH.includes(Number(v.refreshSec))) out.refreshSec = Number(v.refreshSec);
+    if (v.fit === 'screen' || v.fit === 'fixed') out.fit = v.fit;
     return out;
 }
 

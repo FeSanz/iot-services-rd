@@ -10,6 +10,9 @@ Reglas: solo DDL aditivo sin confirmación; nada destructivo sin preguntar; cada
 
 ## 2026-12-03
 
+### DATOS — prueba del tamaño de contenido (UI, tablero 7)
+Botones − / + del widget 88 (termómetro) en "Organizar" → `PUT /dashboards/88` (UPDATE de `parameters` con `contentScale`): 80 % y de vuelta a normal. Estado final: `parameters.contentScale = ''` (equivale a normal); el resto de `parameters` sin cambios.
+
 ### DATOS — prueba de secciones y migración (servidor temporal, puerto 3005)
 Rutas nuevas montadas en un servidor temporal con la BD real (el backend local aún no las tenía). Todo sobre **copias**, el tablero 7 no se tocó:
 - `POST /dashboardsGroup/7/duplicate` → tablero **28** (19 widgets).

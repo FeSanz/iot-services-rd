@@ -4,6 +4,10 @@ Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos cla
 
 
 
+## 2026-12-03 — settings.view.fit
+
+- `dashboard_group_settings.js`: `view.fit = 'screen' | 'fixed'` (alto de fila adaptable o fijo). No requiere SQL.
+
 ## 2026-12-03 — Secciones (Fase 4) y migración con respaldo (Fase 7)
 
 - Nuevo `services/iot/dashboard_sections.js` (antes de `dashboards.js`): `GET/POST /api/dashboards/sections`, `PUT /dashboards/sections/order`, `PUT /dashboards/sections/assign` (mueve un widget, con layout opcional), `PUT/DELETE /dashboards/sections/:id` (al borrar, sus widgets pasan a la principal).
