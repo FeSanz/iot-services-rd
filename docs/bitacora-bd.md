@@ -10,6 +10,16 @@ Reglas: solo DDL aditivo sin confirmación; nada destructivo sin preguntar; cada
 
 ## 2026-12-03
 
+### DATOS — Mapas de calor en Planta Demo (historia simulada + 3 widgets)
+- `INSERT INTO mes_sensor_data (sensor_id, value, comment, date_time)` con `generate_series` cada 10 min del 2026-11-26 06:00 UTC al 2026-12-04 01:20 UTC: 1125 lecturas por sensor (2250 en total), `comment = 'historia simulada (heatgrid)'`.
+  - Sensor 298 (Ambiente): 25 ± 6 °C con ciclo diario.
+  - Sensor 289 (Sellado): ~172 °C de 6 a 22 h (hora de México), ~128 °C el resto.
+  - Quitar: `DELETE FROM mes_sensor_data WHERE comment = 'historia simulada (heatgrid)'`.
+- `INSERT INTO mes_dashboards` (script temporal `addheat.js`, en una transacción) de widgets `heatgrid`, ventana 7 días:
+  - 358 en el tablero 30 (sellado, 12 × 8, abajo);
+  - 359 y 360 en el tablero 31 (sellado y ambiente, 6 × 6 cada uno).
+  - Quitar: `DELETE FROM mes_dashboards WHERE dashboard_id IN (358, 359, 360)`.
+
 ### DATOS — Tema claro/oscuro: tablero 30 y copia compacta (tablero 31)
 - Tablero 30: `UPDATE mes_dashboards_group SET settings = …` con `jsonb_set`:
   - `styleDark` = el `style` oscuro anterior (entrada de abajo);
