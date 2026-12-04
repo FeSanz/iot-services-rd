@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const authenticateToken = require('../../middleware/authenticateToken');
+const { requirePermission } = require('../../middleware/permissions');
 const pool = require('../../database/pool');
 
 //obtener fallas
@@ -78,7 +79,7 @@ router.get('/failuresByOrganizations', authenticateToken, authenticateToken, asy
 });
 
 //Crear Single Falla
-router.post('/failures', authenticateToken, authenticateToken, async (req, res) => {
+router.post('/failures', authenticateToken, requirePermission('maintenance', 'edit'), async (req, res) => {
     const { CompanyId, Name, Type, Area } = req.body;
 
     if (CompanyId === undefined || CompanyId === null ||
@@ -123,7 +124,7 @@ router.post('/failures', authenticateToken, authenticateToken, async (req, res) 
 });
 
 //Actualizar Falla
-router.put('/failures/:failureId', authenticateToken, authenticateToken, async (req, res) => {
+router.put('/failures/:failureId', authenticateToken, requirePermission('maintenance', 'edit'), async (req, res) => {
     const { failureId } = req.params;
     const { CompanyId, Name, Type, Area } = req.body;
 
@@ -171,7 +172,7 @@ router.put('/failures/:failureId', authenticateToken, authenticateToken, async (
 });
 
 //Eliminar Falla
-router.delete('/failures/:failureId', authenticateToken, authenticateToken, async (req, res) => {
+router.delete('/failures/:failureId', authenticateToken, requirePermission('maintenance', 'edit'), async (req, res) => {
     const { failureId } = req.params;
 
     try {

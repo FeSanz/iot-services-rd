@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../../database/pool');
+const authenticateToken = require('../../middleware/authenticateToken');
+const { requirePermission } = require('../../middleware/permissions');
 const { sensorDataHandler, sensorsDataHandler } = require('../handlers/sensor_data_handler');
 
 const { notifySensorData } = require('../websocket/websocket');
@@ -456,7 +458,8 @@ router.post('/sensorData', async (req, res) => {
         res.status(500).json({ error: 'Error al insertar dato de sensor' });
     }
 });
-router.delete('/sensorData/:id', async (req, res) => {
+// Borrar un dato: con sesión e Histórico en Administrar (antes no pedía sesión; roles fase 4, 2026-12-04)
+router.delete('/sensorData/:id', authenticateToken, requirePermission('history', 'admin'), async (req, res) => {
     const { id } = req.params;
 
     // Validar que el ID sea proporcionado y sea un número válido

@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../../database/pool');
 const authenticateToken = require('../../middleware/authenticateToken');
+const { requirePermission } = require('../../middleware/permissions');
 const { notifyAlert } = require('../websocket/websocket');
 const { sendNotification } = require('./notifications');
 const { sendEmailNotification, sendEmailNotificationRepaired } = require('../email/email');
@@ -649,7 +650,7 @@ router.put('/alerts/settings/update', authenticateToken, async (req, res) => {
     }
 });
 //Attend Alert
-router.put('/alerts/:alertId/attend', authenticateToken, async (req, res) => {
+router.put('/alerts/:alertId/attend', authenticateToken, requirePermission('events', 'edit'), async (req, res) => {
     const { organization_id } = req.body;
     const { alertId, } = req.params;
 
@@ -689,7 +690,7 @@ router.put('/alerts/:alertId/attend', authenticateToken, async (req, res) => {
     }
 });
 //Repair Alert
-router.put('/alerts/:alertId/repair', authenticateToken, async (req, res) => {
+router.put('/alerts/:alertId/repair', authenticateToken, requirePermission('events', 'edit'), async (req, res) => {
     const { alertId } = req.params;
 
     try {
@@ -832,7 +833,7 @@ router.put('/alerts/:alertId/repair', authenticateToken, async (req, res) => {
     }
 });
 //Asignar Falla
-router.put('/alerts/:alertId/failure', authenticateToken, async (req, res) => {
+router.put('/alerts/:alertId/failure', authenticateToken, requirePermission('events', 'edit'), async (req, res) => {
     const { alertId } = req.params;
     const { failure_id } = req.body;
 
@@ -939,7 +940,7 @@ router.put('/alerts/:alertId/failure', authenticateToken, async (req, res) => {
     }
 });
 //Delete Alert
-router.delete('/alerts/:alertId', authenticateToken, async (req, res) => {
+router.delete('/alerts/:alertId', authenticateToken, requirePermission('events', 'admin'), async (req, res) => {
     const { organization_id } = req.query;
     const { alertId, } = req.params;
 

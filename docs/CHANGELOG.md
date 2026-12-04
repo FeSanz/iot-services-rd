@@ -3,6 +3,14 @@
 Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
 
 
+## 2026-12-04 — Roles y permisos por área, fase 4 (usuarios, histórico, alertas y migración)
+
+- **SQL: no hay DDL.** Migración de datos **pendiente**: `node scripts/db/migrate-user-roles.js` (prueba en seco) y `--apply` (actualiza plantillas y asigna `role_id` a quien no tiene). SuperAdmin/Admin → Administrador, Viewer → Visualizador, Andon → Andon; AccessManager se queda con el rol viejo. `mes_users.role` se conserva como rol base.
+- **Seguridad**: `DELETE /sensorData/:id` no pedía sesión; ahora pide sesión e Histórico: Administrar.
+- Usuarios: `GET /users` = Usuarios: Ver; crear, editar, activar y cerrar sesiones = Editar; borrar = Administrar. Nadie edita, desactiva ni borra a alguien con más permisos, ni da un rol base mayor que el suyo. Reglas de SuperAdmin sin cambio.
+- Alertas: atender, finalizar y ligar falla = Eventos: Editar; borrar = Administrar. Fallas: crear, editar y borrar = Mantenimiento: Editar.
+- Plantilla Andon = lo que el rol Andon ya hacía (dispositivos: editar, histórico: administrar, eventos y mantenimiento: editar); `LEGACY_MATRIX` de Andon: histórico administrar (hoy borra datos).
+
 ## 2026-12-04 — Roles y permisos por área, fase 3 (roles por compañía)
 
 - **Sin SQL** (usa `mes_roles`, `mes_users.role_id` y `mes_users.dashboards` de la fase 1).

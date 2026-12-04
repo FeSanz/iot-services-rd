@@ -24,7 +24,11 @@ const TEMPLATES = [
         permissions: only({ dashboards: 'view', control: 'edit', history: 'view', events: 'edit', maintenance: 'view' }),
     },
     { key: 'visualizador', name: 'Visualizador', description: 'Solo ve tableros', permissions: only({ dashboards: 'view', control: 'view' }) },
-    { key: 'andon', name: 'Andon', description: 'Alertas y mantenimiento', permissions: only({ events: 'edit', maintenance: 'edit' }) },
+    // Fase 4: igual a lo que el rol Andon ya hacía (dispositivos e histórico incluidos), para migrar sin quitar nada
+    {
+        key: 'andon', name: 'Andon', description: 'Alertas, mantenimiento, dispositivos e histórico',
+        permissions: only({ devices: 'edit', history: 'admin', events: 'edit', maintenance: 'edit' }),
+    },
     {
         key: 'integrador', name: 'Integrador', description: 'Equipos, API y datos',
         permissions: only({ devices: 'edit', api: 'admin', history: 'view', dashboards: 'view' }),
@@ -43,7 +47,7 @@ const LEGACY_MATRIX = {
     SuperAdmin: all('admin'),
     Admin: all('admin'),
     Viewer: only({ dashboards: 'view', control: 'view' }),
-    Andon: only({ devices: 'edit', history: 'edit', events: 'edit', maintenance: 'edit' }),
+    Andon: only({ devices: 'edit', history: 'admin', events: 'edit', maintenance: 'edit' }), // hoy borra datos del histórico
     AccessManager: only({ dashboards: 'view', control: 'view', users: 'view' }),
 };
 

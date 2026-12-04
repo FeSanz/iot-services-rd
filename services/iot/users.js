@@ -4,10 +4,26 @@ const authenticateToken = require('../../middleware/authenticateToken');
 const tokenService = require('../../middleware/tokenService');
 const pool = require('../../database/pool');
 const { hashPassword } = require('../../lib/passwords');
-const { requireRole, companyOf, isSetupMode, ADMIN_ROLES } = require('../../middleware/roles');
-const { forgetAccess } = require('../../middleware/permissions');
+const { companyOf, isSetupMode } = require('../../middleware/roles');
+const { forgetAccess, requirePermission, hasPermission, loadAccess } = require('../../middleware/permissions');
+const { accessForUser, normalizePermissions, LEGACY_MATRIX } = require('./permissions');
 const rolesRouter = require('./roles');
-const { userAccessFields } = rolesRouter;
+const { userAccessFields, withinLevels } = rolesRouter;
+
+// Fase 4 de roles (2026-12-04): las rutas piden Usuarios (ver / editar / administrar) en lugar del rol viejo.
+// Además nadie edita, desactiva ni borra a alguien con más permisos que él, ni da un rol base mayor que el suyo.
+
+/** ¿Los permisos de `target` caben en los míos? */
+async function canManage(req, target) {
+    const mine = (await loadAccess(req)).permissions;
+    const theirs = (await accessForUser(target.user_id, target.role)).permissions;
+    return withinLevels(theirs, mine);
+}
+/** ¿Puedo dar el rol base `role`? (equivale a su matriz vieja) */
+async function canGiveBaseRole(req, role) {
+    const mine = (await loadAccess(req)).permissions;
+    return withinLevels(normalizePermissions(LEGACY_MATRIX[role]), mine);
+}
 
 // Roles por compañía (fase 3): /roles va en este mismo router.
 router.use(rolesRouter);
@@ -21,7 +37,6 @@ router.use(rolesRouter);
 //  - Fase 3 de roles (2026-12-04): `role_id` (rol nuevo; null = rol viejo) y `dashboards` (null = los del rol) son
 //    opcionales en POST/PUT: si no vienen, no cambian. Nadie da un rol ni tableros por encima de los suyos.
 
-const VIEW_ROLES = ['Admin', 'SuperAdmin', 'AccessManager'];
 const VALID_ROLES = ['SuperAdmin', 'Admin', 'Viewer', 'Andon', 'AccessManager'];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -50,7 +65,7 @@ async function targetInCompany(client, userId, companyId) {
 const isSetupToken = (req) => req.user && req.user.setup === true && Number(req.user.user_id) === 0;
 
 //obtener usuarios por organización
-router.get('/users', authenticateToken, requireRole(...VIEW_ROLES), async (req, res) => {
+router.get('/users', authenticateToken, requirePermission('users', 'view'), async (req, res) => {
     const { organizations, company_id } = req.query;
 
     try {
@@ -107,7 +122,8 @@ router.post('/users', authenticateToken, async (req, res) => {
     const client = await pool.connect();
     try {
         const setup = isSetupToken(req) && await isSetupMode();
-        if (!setup && !ADMIN_ROLES.includes(req.user.role)) return deny(res, 403, 'No tienes permiso para esta acción');
+        if (!setup && !(await hasPermission(req, 'users', 'edit'))) return deny(res, 403, 'No tienes permiso para esta acción');
+        if (!setup && VALID_ROLES.includes(role) && !(await canGiveBaseRole(req, role))) return deny(res, 403, 'No puedes dar un rol con más permisos que el tuyo');
         if (!VALID_ROLES.includes(role)) return deny(res, 400, 'Rol no válido');
         if (role === 'SuperAdmin' && req.user.role !== 'SuperAdmin') return deny(res, 403, 'Solo un Super Administrador asigna ese rol');
         if (!String(name || '').trim()) return deny(res, 400, 'Falta el nombre');
@@ -164,7 +180,7 @@ router.post('/users', authenticateToken, async (req, res) => {
 });
 
 // Force logout - Admin solamente
-router.get('/force-logout/:userId', authenticateToken, requireRole(...ADMIN_ROLES), (req, res) => {
+router.get('/force-logout/:userId', authenticateToken, requirePermission('users', 'edit'), (req, res) => {
     try {
         const userId = parseInt(req.params.userId);
 
@@ -190,7 +206,7 @@ router.get('/force-logout/:userId', authenticateToken, requireRole(...ADMIN_ROLE
     }
 });
 
-router.put('/users/:user_id', authenticateToken, requireRole(...ADMIN_ROLES), async (req, res) => {
+router.put('/users/:user_id', authenticateToken, requirePermission('users', 'edit'), async (req, res) => {
     const user_id = parseInt(req.params.user_id, 10);
     const { role, name, type, password, email, enabled_flag, organizations } = req.body;
 
@@ -205,6 +221,8 @@ router.put('/users/:user_id', authenticateToken, requireRole(...ADMIN_ROLES), as
         if (!VALID_ROLES.includes(role)) return deny(res, 400, 'Rol no válido');
         if (!amSuper && (target.role === 'SuperAdmin' || role === 'SuperAdmin')) return deny(res, 403, 'Solo un Super Administrador edita ese rol');
         if (isSelf && role !== target.role) return deny(res, 400, 'No puedes cambiar tu propio rol');
+        if (!isSelf && !(await canManage(req, target))) return deny(res, 403, 'Ese usuario tiene más permisos que tú');
+        if (role !== target.role && !(await canGiveBaseRole(req, role))) return deny(res, 403, 'No puedes dar un rol con más permisos que el tuyo');
         if (isSelf && enabled_flag === 'N') return deny(res, 400, 'No puedes desactivarte a ti mismo');
         if (!String(name || '').trim()) return deny(res, 400, 'Falta el nombre');
         if (!EMAIL.test(String(email || '').trim())) return deny(res, 400, 'Correo no válido');
@@ -266,7 +284,7 @@ router.put('/users/:user_id', authenticateToken, requireRole(...ADMIN_ROLES), as
     }
 });
 
-router.put('/users/:user_id/status', authenticateToken, requireRole(...ADMIN_ROLES), async (req, res) => {
+router.put('/users/:user_id/status', authenticateToken, requirePermission('users', 'edit'), async (req, res) => {
     const user_id = parseInt(req.params.user_id, 10);
     const { enabled_flag } = req.body;
 
@@ -279,6 +297,7 @@ router.put('/users/:user_id/status', authenticateToken, requireRole(...ADMIN_ROL
         if (!target) return deny(res, 404, 'Usuario no encontrado');
         if (target.role === 'SuperAdmin' && req.user.role !== 'SuperAdmin') return deny(res, 403, 'Solo un Super Administrador cambia a otro Super Administrador');
         if (user_id === Number(req.user.user_id) && enabled_flag === 'N') return deny(res, 400, 'No puedes desactivarte a ti mismo');
+        if (user_id !== Number(req.user.user_id) && !(await canManage(req, target))) return deny(res, 403, 'Ese usuario tiene más permisos que tú');
 
         const result = await pool.query(
             `UPDATE mes_users SET enabled_flag = $1 WHERE user_id = $2 RETURNING user_id`,
@@ -302,7 +321,7 @@ router.put('/users/:user_id/status', authenticateToken, requireRole(...ADMIN_ROL
     }
 });
 
-router.delete('/users/:id', authenticateToken, requireRole(...ADMIN_ROLES), async (req, res) => {
+router.delete('/users/:id', authenticateToken, requirePermission('users', 'admin'), async (req, res) => {
     const userId = parseInt(req.params.id, 10);
     const client = await pool.connect();
 
@@ -311,6 +330,7 @@ router.delete('/users/:id', authenticateToken, requireRole(...ADMIN_ROLES), asyn
         if (!target) return deny(res, 404, 'Usuario no encontrado');
         if (target.role === 'SuperAdmin' && req.user.role !== 'SuperAdmin') return deny(res, 403, 'Solo un Super Administrador elimina a otro Super Administrador');
         if (userId === Number(req.user.user_id)) return deny(res, 400, 'No puedes eliminarte a ti mismo');
+        if (!(await canManage(req, target))) return deny(res, 403, 'Ese usuario tiene más permisos que tú');
 
         await client.query('BEGIN');
 

@@ -322,5 +322,10 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 
 - **LECTURA**: la consulta de `GET /roles` para la compañía 1 (`mes_roles` + conteo de `mes_users` por `role_id`): 6 plantillas, 0 usuarios con rol nuevo. Sin escrituras: la pantalla se revisó con respuestas simuladas en el navegador.
 
+## 2026-12-04 — Roles fase 4: prueba en seco de la migración de usuarios
+
+- **LECTURA**: `node scripts/db/migrate-user-roles.js` (sin `--apply`): `mes_roles` de sistema y 18 usuarios con `role_id` NULL → 13 a Administrador (1), 4 a Andon (5), 1 a Visualizador (4); ninguno cambia de permisos. No se escribió nada.
+
 ## Pendiente en la BD
+- **Roles fase 4**: `node scripts/db/migrate-user-roles.js --apply` (plantilla Andon al día + `role_id` a 18 usuarios). Sin aplicar todavía.
 Nada pendiente al 2026-12-03. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
