@@ -10,6 +10,17 @@ Reglas: solo DDL aditivo sin confirmación; nada destructivo sin preguntar; cada
 
 ## 2026-12-03
 
+### DATOS — Tablero 30: estilo propio sin toolbar de color
+- `UPDATE mes_dashboards_group SET settings = … WHERE dashboard_group_id = 30`. Antes: `{"view":{},"style":{},"appearance":{}}`.
+- `appearance`: `theme dark`, `headerStyle none` (sin barra de color), `titleAlign left`, `cardRadius 18`.
+- `style` (validado con `style_sanitizer.js`, sin errores):
+  - página: degradado `#0a0f1a` → `#101a2c` a 160°;
+  - tarjetas: degradado `#131c2e` → `#0e1524`;
+  - texto `#e8eef8`, secundario `#8b9ab3`;
+  - encabezado transparente con texto `#9fb3d1`;
+  - borde 1 px `#22d3ee33`, radio 18, sombra suave, fuente redondeada, título 13 px / 700, relleno 12.
+- Para revertir: poner otra vez el valor de "Antes" (o cambiarlo desde *Configuración del tablero*).
+
 ### DATOS — Planta Demo (organización de prueba) y tablero de referencia
 Scripts temporales `seed_org.js`, `seed_dash.js` y `q.js` (scratchpad), cada uno en una transacción:
 - `INSERT INTO mes_organizations (company_id 1, code 'DEMO', name 'Planta Demo (prueba)', location 'Simulador', work_method 'PROCESOS')` → organización **15**.
