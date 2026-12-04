@@ -5,6 +5,12 @@ const tokenService = require('../../middleware/tokenService');
 const pool = require('../../database/pool');
 const { hashPassword } = require('../../lib/passwords');
 const { requireRole, companyOf, isSetupMode, ADMIN_ROLES } = require('../../middleware/roles');
+const { forgetAccess } = require('../../middleware/permissions');
+const rolesRouter = require('./roles');
+const { userAccessFields } = rolesRouter;
+
+// Roles por compañía (fase 3): /roles va en este mismo router.
+router.use(rolesRouter);
 
 // Seguridad (2026-12-03):
 //  - Ver usuarios: Admin, SuperAdmin o AccessManager, solo de su compañía. La contraseña ya no se devuelve (password: '').
@@ -12,6 +18,8 @@ const { requireRole, companyOf, isSetupMode, ADMIN_ROLES } = require('../../midd
 //    Solo un SuperAdmin crea, edita o asigna el rol SuperAdmin. Nadie se desactiva, se elimina ni se cambia el rol a sí mismo.
 //  - Contraseñas: se guarda el hash (lib/passwords.js). Al editar, vacía o igual a la guardada = se conserva.
 //  - Configuración inicial (sin ningún SuperAdmin): el token de /getToken puede crear el primer usuario.
+//  - Fase 3 de roles (2026-12-04): `role_id` (rol nuevo; null = rol viejo) y `dashboards` (null = los del rol) son
+//    opcionales en POST/PUT: si no vienen, no cambian. Nadie da un rol ni tableros por encima de los suyos.
 
 const VIEW_ROLES = ['Admin', 'SuperAdmin', 'AccessManager'];
 const VALID_ROLES = ['SuperAdmin', 'Admin', 'Viewer', 'Andon', 'AccessManager'];
@@ -32,7 +40,7 @@ async function orgsInCompany(client, companyId, organizations) {
 async function targetInCompany(client, userId, companyId) {
     if (!Number.isInteger(userId) || !companyId) return null;
     const r = await client.query(`
-        SELECT u.user_id, u.role, u.password FROM mes_users u
+        SELECT u.user_id, u.role, u.role_id, u.password FROM mes_users u
         WHERE u.user_id = $1 AND EXISTS (
             SELECT 1 FROM mes_users_org uo JOIN mes_organizations o ON o.organization_id = uo.organization_id
             WHERE uo.user_id = u.user_id AND o.company_id = $2)`, [userId, companyId]);
@@ -70,6 +78,7 @@ router.get('/users', authenticateToken, requireRole(...VIEW_ROLES), async (req, 
         const query = `
             SELECT
                 u.user_id, u.name, u.email, u.role, u.type, u.level, u.rfid, '' AS password, u.enabled_flag,
+                u.role_id, (SELECT r.name FROM mes_roles r WHERE r.role_id = u.role_id) AS role_name, u.dashboards,
                 json_agg(DISTINCT jsonb_build_object('org_id', o.organization_id, 'org_name', o.name, 'org_code', o.code)) AS organizations
             FROM mes_users u
             JOIN mes_users_org uo ON u.user_id = uo.user_id
@@ -115,6 +124,7 @@ router.post('/users', authenticateToken, async (req, res) => {
             orgIds = await orgsInCompany(client, await companyOf(req.user.user_id), organizations);
         }
         if (!orgIds.length) return deny(res, 400, 'Elige al menos una organización de tu compañía');
+        const extra = setup ? {} : await userAccessFields(client, req, req.body || {}, await companyOf(req.user.user_id));
 
         await client.query('BEGIN');
         // 1. Insertar usuario (con hash de la contraseña)
@@ -125,6 +135,10 @@ router.post('/users', authenticateToken, async (req, res) => {
             [role, String(name).trim(), type || 'USER', hashPassword(password), String(email).trim(), enabled_flag === 'N' ? 'N' : 'Y']
         );
         const user_id = insertUserResult.rows[0].user_id;
+        if ('role_id' in extra || 'dashboards' in extra) {
+            await client.query('UPDATE mes_users SET role_id = $1, dashboards = $2 WHERE user_id = $3',
+                [extra.role_id ?? null, extra.dashboards ?? null, user_id]);
+        }
         // 2. Insertar relaciones user-org
         for (const orgId of orgIds) {
             await client.query(
@@ -141,6 +155,7 @@ router.post('/users', authenticateToken, async (req, res) => {
 
     } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
+        if (error.status) return deny(res, error.status, error.message);
         console.error('Error al crear usuario:', error);
         res.status(500).json({ error: 'Error al crear usuario' });
     } finally {
@@ -198,6 +213,9 @@ router.put('/users/:user_id', authenticateToken, requireRole(...ADMIN_ROLES), as
 
         const orgIds = await orgsInCompany(client, myCompany, organizations);
         if (!orgIds.length) return deny(res, 400, 'Elige al menos una organización de tu compañía');
+        const extra = await userAccessFields(client, req, req.body || {}, myCompany);
+        if (isSelf && 'role_id' in extra && extra.role_id !== (target.role_id ?? null)) return deny(res, 400, 'No puedes cambiar tu propio rol');
+        if (isSelf && 'dashboards' in extra) delete extra.dashboards; // tus tableros no se cambian aquí
 
         // Contraseña: vacía o la misma guardada → se conserva; otra → hash nuevo
         const keep = !password || password === target.password;
@@ -212,6 +230,9 @@ router.put('/users/:user_id', authenticateToken, requireRole(...ADMIN_ROLES), as
        WHERE user_id = $7`,
             [role, String(name).trim(), type || 'USER', newPassword, String(email).trim(), enabled_flag === 'N' ? 'N' : 'Y', user_id]
         );
+
+        if ('role_id' in extra) await client.query('UPDATE mes_users SET role_id = $1 WHERE user_id = $2', [extra.role_id, user_id]);
+        if ('dashboards' in extra) await client.query('UPDATE mes_users SET dashboards = $1 WHERE user_id = $2', [extra.dashboards, user_id]);
 
         // 2. Relaciones: se reemplazan solo las de esta compañía (las de otras compañías se respetan)
         await client.query(`
@@ -228,6 +249,7 @@ router.put('/users/:user_id', authenticateToken, requireRole(...ADMIN_ROLES), as
         await client.query('COMMIT');
 
         tokenService.revokeAllUserTokens(user_id);
+        forgetAccess(user_id);
         res.status(200).json({
             errorsExistFlag: false,
             message: 'OK',
@@ -236,6 +258,7 @@ router.put('/users/:user_id', authenticateToken, requireRole(...ADMIN_ROLES), as
 
     } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
+        if (error.status) return deny(res, error.status, error.message);
         console.error('Error al actualizar usuario:', error);
         res.status(500).json({ error: 'Error al actualizar usuario' });
     } finally {
@@ -267,6 +290,7 @@ router.put('/users/:user_id/status', authenticateToken, requireRole(...ADMIN_ROL
         }
 
         tokenService.revokeAllUserTokens(user_id);
+        forgetAccess(user_id);
         res.status(200).json({
             errorsExistFlag: false,
             message: 'OK',

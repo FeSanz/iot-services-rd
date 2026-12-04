@@ -3,6 +3,14 @@
 Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
 
 
+## 2026-12-04 — Roles y permisos por área, fase 3 (roles por compañía)
+
+- **Sin SQL** (usa `mes_roles`, `mes_users.role_id` y `mes_users.dashboards` de la fase 1).
+- `services/iot/roles.js` (montado dentro de `users.js`): `GET /roles` (Usuarios: Ver) = plantillas + roles de mi compañía con número de usuarios; `POST/PUT/DELETE /roles` (Usuarios: Administrar). Las plantillas no se editan ni borran; un rol con usuarios no se borra (409).
+- Nadie da más de lo que tiene: cada área ≤ la del editor; si el editor tiene tableros limitados, el rol (o usuario) solo lleva tableros de su lista y no «todos». Los tableros de otra compañía se descartan.
+- `GET /users` agrega `role_id`, `role_name` y `dashboards`. `POST/PUT /users` aceptan `role_id` (null = rol viejo) y `dashboards` (null = los del rol) solo si vienen; nadie cambia su propio rol ni sus tableros.
+- Al editar un rol se limpia la caché de permisos; al editar un usuario, la suya.
+
 ## 2026-12-04 — Roles y permisos por área, fase 2 (rutas)
 
 - **Sin SQL.**

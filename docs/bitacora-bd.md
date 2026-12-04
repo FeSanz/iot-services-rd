@@ -318,5 +318,9 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 - **LECTURA**: `SELECT user_id, role, role_id FROM mes_users` (elegir un usuario por rol; nadie tiene `role_id`) y `SELECT user_id, organization_id FROM mes_users_org WHERE user_id IN (1, 9, 17)`. Un `SELECT` a `mes_dashboard_groups` falló (la tabla es `mes_dashboards_group`).
 - **LECTURA**: `GET /permissions/me` y rutas protegidas con tokens de prueba (SuperAdmin, Viewer, Andon). Los `DELETE` de prueba usaron ids inexistentes (999999) y solo con roles que debían recibir 403: no se escribió nada.
 
+## 2026-12-04 — Roles fase 3: consulta de `GET /roles`
+
+- **LECTURA**: la consulta de `GET /roles` para la compañía 1 (`mes_roles` + conteo de `mes_users` por `role_id`): 6 plantillas, 0 usuarios con rol nuevo. Sin escrituras: la pantalla se revisó con respuestas simuladas en el navegador.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-03. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

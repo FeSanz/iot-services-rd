@@ -18,6 +18,17 @@ Permisos (2026-12-03): `GET /users` → Admin, SuperAdmin, AccessManager (solo s
 
 **Roles por área (fase 1, 2026-12-04, `services/iot/permissions.js`)**: `/login` agrega `RoleId`, `RoleName`, `Permissions` (`{ dashboards, control, devices, history, events, maintenance, manufacturing, users, api }` con `none|view|edit|admin`) y `Dashboards` (null = todos; lista de `dashboard_group_id`). Sin `mes_users.role_id` se usa el rol viejo: SuperAdmin/Admin → Administrador, Viewer/AccessManager → Visualizador, Andon → Andon. Desde la fase 2 las rutas de abajo revisan la matriz.
 
+**Roles (fase 3, 2026-12-04, `services/iot/roles.js`)**:
+
+| Método | Ruta | Uso |
+|---|---|---|
+| GET | `/roles` | `{ areas, levels, items: [{ role_id, company_id, key, name, description, permissions, dashboards, is_system, users }] }` (Usuarios: Ver) |
+| POST | `/roles` | `{ name, description?, permissions, dashboards? }` → rol de mi compañía (Usuarios: Administrar). 409 nombre repetido |
+| PUT | `/roles/:id` | igual que POST; solo roles propios (las plantillas se copian) |
+| DELETE | `/roles/:id` | solo roles propios sin usuarios (409 si tiene) |
+
+`POST/PUT /users`: `role_id` y `dashboards` opcionales. 403 si el rol o los tableros superan los del editor.
+
 **Permisos por ruta (fase 2, 2026-12-04, `middleware/permissions.js`)**: 403 sin el nivel.
 
 | Rutas | Nivel |

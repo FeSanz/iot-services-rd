@@ -19,6 +19,8 @@ async function loadAccess(req) {
 
 /** Olvida la caché de un usuario (al cambiarle rol o tableros). */
 function forgetAccess(userId) { cache.delete(userId); }
+/** Olvida toda la caché (al editar un rol). */
+function forgetAll() { cache.clear(); }
 
 const deny = (res, message = 'No tienes permiso para esta acción') => res.status(403).json({ errorsExistFlag: true, message });
 
@@ -61,4 +63,4 @@ async function hasPermission(req, area, level) {
     return can((await loadAccess(req)).permissions, area, level);
 }
 
-module.exports = { loadAccess, forgetAccess, requirePermission, requireDashboardScope, inScope, hasPermission };
+module.exports = { loadAccess, forgetAccess, forgetAll, requirePermission, requireDashboardScope, inScope, hasPermission };
