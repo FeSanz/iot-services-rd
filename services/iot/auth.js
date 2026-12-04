@@ -2,6 +2,28 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const router = express.Router();
 const pool = require('../../database/pool');
+const { verifyPassword, hashPassword } = require('../../lib/passwords');
+const { isSetupMode } = require('../../middleware/roles');
+
+// Límite de intentos fallidos de login (en memoria, por correo + IP): 8 fallos → 15 min de espera. 2026-12-03.
+const MAX_FAILS = 8;
+const LOCK_MS = 15 * 60 * 1000;
+const fails = new Map(); // key → { count, until }
+const failKey = (req, email) => String(email).toLowerCase() + '|' + (req.ip || '');
+function lockedFor(key) {
+    const f = fails.get(key);
+    if (!f) return 0;
+    if (f.until && f.until > Date.now()) return f.until - Date.now();
+    if (f.until && f.until <= Date.now()) fails.delete(key);
+    return 0;
+}
+function registerFail(key) {
+    const f = fails.get(key) || { count: 0, until: 0 };
+    f.count += 1;
+    if (f.count >= MAX_FAILS) { f.until = Date.now() + LOCK_MS; f.count = 0; }
+    fails.set(key, f);
+    if (fails.size > 5000) fails.delete(fails.keys().next().value);
+}
 
 require('dotenv').config(); // para usar JWT_SECRET
 
@@ -26,6 +48,12 @@ router.post('/login', async (req, res) => {
         return res.status(401).json({ errorsExistFlag: true, message: 'Completa todos los campos' });
     }
 
+    const key = failKey(req, email);
+    const wait = lockedFor(key);
+    if (wait > 0) {
+        return res.status(429).json({ errorsExistFlag: true, message: `Demasiados intentos. Intenta en ${Math.ceil(wait / 60000)} min` });
+    }
+
     try {
         const userResult = await pool.query(`
             SELECT user_id, role, password, name, type, level, enabled_flag
@@ -34,15 +62,23 @@ router.post('/login', async (req, res) => {
         `, [email]);
 
         if (userResult.rowCount === 0) {
-            return res.status(401).json({ errorsExistFlag: true, message: 'Usuario no encontrado' });
+            registerFail(key);
+            return res.status(401).json({ errorsExistFlag: true, message: 'Usuario o contraseña incorrectos' });
         }
 
         const user = userResult.rows[0]; 
 
-        // Verificar contraseña (idealmente debería ser con bcrypt)
-        const validPassword = password === user.password;
-        if (!validPassword) {
-            return res.status(401).json({ errorsExistFlag: true, message: 'Contraseña incorrecta' });
+        // Contraseña con hash (scrypt); las anteriores sin hash siguen funcionando
+        const check = verifyPassword(password, user.password);
+        if (!check.ok) {
+            registerFail(key);
+            return res.status(401).json({ errorsExistFlag: true, message: 'Usuario o contraseña incorrectos' });
+        }
+        fails.delete(key);
+        // Con PASSWORD_REHASH_ON_LOGIN=true se guarda el hash al entrar (activar cuando todos los servidores tengan esta versión)
+        if (check.legacy && process.env.PASSWORD_REHASH_ON_LOGIN === 'true') {
+            pool.query('UPDATE mes_users SET password = $1 WHERE user_id = $2', [hashPassword(password), user.user_id])
+                .catch(e => console.error('No se pudo guardar el hash de la contraseña:', e.message));
         }
 
         if (user.enabled_flag !== 'Y') {
@@ -105,7 +141,15 @@ router.post('/login', async (req, res) => {
 });
 
 
+// Token temporal SOLO para la configuración inicial (cuando aún no hay ningún SuperAdmin). 2026-12-03.
 router.post('/getToken', async (req, res) => {
+    try {
+        if (!(await isSetupMode())) {
+            return res.status(403).json({ errorsExistFlag: true, message: 'La configuración inicial ya se hizo' });
+        }
+    } catch (e) {
+        return res.status(500).json({ errorsExistFlag: true, message: 'Error en el servidor' });
+    }
 
     const datos = [
         { user_id: 0, role: 'SuperAdmin', password: '12345', name: 'user', type: 'USER', leve: null, enabled_flag: 'Y' }
@@ -122,7 +166,9 @@ router.post('/getToken', async (req, res) => {
 
         const user = response.rows[0];
 
-        const token = generateToken(user); // ✅ Generar el token
+        const token = jwt.sign(
+            { user_id: user.user_id, role: user.role, name: user.name, type: user.type, level: null, setup: true },
+            process.env.JWT_SECRET, { expiresIn: '30m' });
 
         return res.json({token});           
     } catch (error) {

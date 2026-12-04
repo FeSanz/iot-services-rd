@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Simulador IoT</string>
+    <color name="ic_bg">#1E3A5F</color>
+
+    <style name="Theme.Simulador" parent="Theme.Material3.DayNight">
+        <item name="colorPrimary">#1E5BD8</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+    </style>
+</resources>

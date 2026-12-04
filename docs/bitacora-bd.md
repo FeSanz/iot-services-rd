@@ -1,0 +1,232 @@
+# Bitácora de operaciones en la BD
+
+Registro de **toda** operación hecha por el asistente contra la BD (Render Postgres `mes_kj12`, la del `.env`, que también usa el backend desplegado). Una entrada por sesión de trabajo, la más reciente arriba.
+
+Tipos: **LECTURA** (SELECT / catálogo) · **ESQUEMA** (DDL) · **DATOS** (INSERT/UPDATE/DELETE) · **SIMULADA** (prueba con BD falsa, no toca la BD).
+
+Reglas: solo DDL aditivo sin confirmación; nada destructivo sin preguntar; cada DDL se copia también en `assets/db/indices.sql` y en el [CHANGELOG](CHANGELOG.md).
+
+---
+
+## 2026-12-03
+
+### DATOS — Planta Demo (organización de prueba) y tablero de referencia
+Scripts temporales `seed_org.js`, `seed_dash.js` y `q.js` (scratchpad), cada uno en una transacción:
+- `INSERT INTO mes_organizations (company_id 1, code 'DEMO', name 'Planta Demo (prueba)', location 'Simulador', work_method 'PROCESOS')` → organización **15**.
+- `INSERT INTO mes_users_org (user_id 1, organization_id 15)`.
+- `INSERT INTO mes_machines` (token = `crypto.randomUUID()`, `is_active 'Y'`):
+  - **142** `L1-ENV` "Línea 1 · Envasadora";
+  - **143** `SRV-CM` "Servicios · Cuarto de máquinas".
+- `INSERT INTO mes_sensors`:
+  - 286–292 en la máquina 142: `motor, speed, pzs, temp, vib, power, alarm`;
+  - 293–299 en la máquina 143: `comp, pres, level, pump, flow, tamb, hum`.
+- `INSERT INTO mes_dashboards_group` → tablero **30** "Monitoreo de planta" (org 15).
+- `INSERT INTO mes_dashboards` → 21 widgets con `parameters.layout` (ids 316–336). `UPDATE` para:
+  - poner `dashboard_id` en `parameters`;
+  - color de encabezado `#1e3a5f`;
+  - separadores con `h = 2` (el mínimo del tablero) y las filas de abajo recorridas.
+- Lecturas: `scripts/simulador-planta.js` manda datos a `POST /api/sensorsData` en Render cada 10 s (14 filas en `mes_sensor_data` por envío, unas 120 mil al día mientras corra).
+- Para quitarlo todo: borrar los widgets del tablero 30, el tablero, `mes_sensor_data` de los sensores 286–299, los sensores, las máquinas 142–143, el vínculo en `mes_users_org` y la organización 15 (pedir confirmación antes).
+
+### LECTURA — lentitud del último valor (On/Off)
+Script temporal `latest_plan.js` (scratchpad), solo SELECT y `EXPLAIN (ANALYZE, BUFFERS)`:
+```sql
+SELECT sensor_id, count(*) FROM mes_sensor_data WHERE sensor_id = ANY('{49,2}') GROUP BY 1;   -- 3,154 y 21,313
+-- consulta anterior: DISTINCT ON (sd.sensor_id) … ORDER BY sd.sensor_id, sd.date_time DESC  → 3.4–5.4 s, 24,465 filas, 13,292 bloques leídos
+-- consulta nueva: mes_sensors CROSS JOIN LATERAL (… ORDER BY date_time DESC LIMIT 1)        → 0.05 ms, 2 filas, 11 bloques (idx_sensor_data_sensor_time)
+```
+Mismo resultado en ambas. Luego, pruebas de `POST dashboards/data` y `GET sensorsLatest` contra el backend local (3000) y uno temporal (3005) con el cambio: solo lectura. Sin cambios en la BD.
+
+### DATOS — prueba de widgets de control (servidor temporal 3005 + broker 1884)
+- Scripts temporales `ctl_e2e.js` y `ctl_device.js` (scratchpad). Datos creados, todos marcados `claude-prueba`:
+  - `INSERT INTO mes_sensors (name, var, machine_id, created_by) VALUES ('ZZ Control prueba', 'zzctl', 1, 'claude-prueba')` → sensor **285**.
+  - `INSERT INTO mes_dashboards (…)` → widget **315** (Interruptor) en el tablero 7.
+  - Vía `POST /control/command`: 3 filas en `mes_control_commands`. Vía `POST /sensorData` (equipo simulado): 3 lecturas en `mes_sensor_data`.
+- Limpieza (una transacción):
+```sql
+DELETE FROM mes_dashboards WHERE dashboard_id = 315;           -- 1
+DELETE FROM mes_control_commands WHERE sensor_id = 285;       -- 3
+DELETE FROM mes_sensor_data WHERE sensor_id = 285;            -- 3
+DELETE FROM mes_sensors WHERE sensor_id = 285;                -- 1
+```
+- Verificado (LECTURA): sensor 285 y widget 315 no existen; `mes_control_commands` = 0 filas; lecturas del sensor 285 = 0.
+- Prueba de autoscroll en el tablero 7: solo en vista de 1 columna, que **no guarda** el acomodo. Sin cambios en la BD.
+
+### ESQUEMA — registro de comandos de control (`mes_control_commands`)
+Revisado antes (LECTURA): no existía ninguna tabla `mes_control_%`.
+```sql
+CREATE TABLE IF NOT EXISTS mes_control_commands (command_id SERIAL PRIMARY KEY, dashboard_id INTEGER,
+  sensor_id INTEGER NOT NULL, machine_id INTEGER NOT NULL, organization_id INTEGER, user_id INTEGER NOT NULL,
+  user_name TEXT, widget_type TEXT NOT NULL, value NUMERIC NOT NULL, topic TEXT NOT NULL,
+  published_local BOOLEAN NOT NULL DEFAULT FALSE, published_external BOOLEAN NOT NULL DEFAULT FALSE,
+  created_date TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS idx_control_commands_sensor ON mes_control_commands (sensor_id, created_date DESC);
+```
+Aditivo; ya aplicado en la BD de Render. Copiado en `tables.sql` e `indices.sql`.
+
+### DATOS — prueba de seguridad de usuarios (servidor temporal, puerto 3005)
+- Se creó el usuario de prueba `ZZ Prueba Seguridad` (Viewer, org 2) con contraseña con hash (`scrypt$…`), se probó login, edición sin contraseña (hash conservado) y permisos; se **eliminó** al final (`DELETE FROM mes_users_org/mes_users WHERE user_id = <id>` vía `DELETE /users/:id`). Verificado: 0 usuarios con ese correo.
+- `node scripts/hash-passwords.js` en modo de solo lectura: `SELECT user_id, password FROM mes_users` → 18 contraseñas sin hash. **No se aplicó** (ver CHANGELOG: correr con `--apply` cuando Render tenga esta versión).
+- Lecturas: usuarios por compañía, conteo de SuperAdmin, login.
+
+### DATOS — secuencia de organizaciones y prueba de organizaciones (servidor temporal, puerto 3005)
+- **Secuencia**: al crear una organización de prueba, `INSERT` falló con `duplicate key (organization_id)=(13)`: la secuencia iba un paso atrás del máximo (también afectaba al alta de Registros → Organizaciones). Se resincronizó:
+  ```sql
+  SELECT setval('public.mes_organizations_organization_id_seq', (SELECT MAX(organization_id) FROM mes_organizations), true); -- → 13
+  ```
+  Las demás secuencias revisadas (`mes_users_org`, `mes_users`, `mes_companies`) ya coincidían con su máximo.
+- **Prueba de `/admin/organizations`** (usuario SuperAdmin de pruebas): se creó `ZZ_PRUEBA` (id 14) con los usuarios 1 y 19, se probó código duplicado (409), cambio de miembros (quitar/agregar al 19) y se **borró** al final:
+  ```sql
+  DELETE FROM mes_users_org WHERE organization_id = 14;   -- 2 filas
+  DELETE FROM mes_organizations WHERE organization_id = 14; -- 1 fila
+  ```
+  Verificado: 0 organizaciones `ZZ_PRUEBA`. El id 14 queda consumido en la secuencia (normal).
+- Lecturas: `GET /admin/company`, `GET /admin/organizations`, `GET users?company_id=1`, `GET organizations/1`.
+
+### DATOS — prueba del tamaño de contenido (UI, tablero 7)
+Botones − / + del widget 88 (termómetro) en "Organizar" → `PUT /dashboards/88` (UPDATE de `parameters` con `contentScale`): 80 % y de vuelta a normal. Estado final: `parameters.contentScale = ''` (equivale a normal); el resto de `parameters` sin cambios.
+
+### DATOS — prueba de secciones y migración (servidor temporal, puerto 3005)
+Rutas nuevas montadas en un servidor temporal con la BD real (el backend local aún no las tenía). Todo sobre **copias**, el tablero 7 no se tocó:
+- `POST /dashboardsGroup/7/duplicate` → tablero **28** (19 widgets).
+- Secciones en 28: `INSERT INTO mes_dashboard_sections` (ids 1 y 2), `UPDATE ... SET index` (orden), `UPDATE ... SET name, collapsed, settings`, `UPDATE mes_dashboards SET section_id, parameters || layout` (widgets 292–294 y uno más), `DELETE` de la sección 1 (su widget → `section_id = NULL`).
+- `POST /dashboardsGroup/28/migrate` (2 veces: script y UI) → `INSERT INTO mes_dashboard_backups` (1 y 2), `UPDATE mes_dashboards SET parameters || layout, col_size, index`, `UPDATE mes_dashboards_group SET version = 2`.
+- `POST /dashboardsGroup/28/backups/1/restore` → `UPDATE mes_dashboards SET parameters, col_size, index, section_id` (19) y `version = NULL`.
+- `POST /dashboardsGroup/28/duplicate` → tablero **29** (copió 2 secciones y versión).
+- Limpieza: `DELETE /dashboardsGroup/28` y `/29` (widgets y tablero; secciones y respaldos por `ON DELETE CASCADE`). Verificado (LECTURA): `GET dashboards/group/28|29` → 404 y conteos `mes_dashboard_sections = 0`, `mes_dashboard_backups = 0`, `mes_dashboards.section_id NOT NULL = 0`, `version NOT NULL = 0`.
+
+### ESQUEMA — secciones (Fase 4) y versión/respaldos (Fase 7)
+Revisado antes (LECTURA): `information_schema.columns` de `mes_dashboards` (13 columnas, sin `section_id`) y `mes_dashboards_group` (8, sin `version`); sin tablas de secciones ni respaldos; 134 widgets, 11 tableros. Script temporal `ddl_sections.js` (scratchpad).
+```sql
+CREATE TABLE IF NOT EXISTS mes_dashboard_sections (section_id SERIAL PRIMARY KEY,
+  dashboard_group_id INT NOT NULL REFERENCES mes_dashboards_group(dashboard_group_id) ON DELETE CASCADE,
+  name TEXT NOT NULL DEFAULT '', index INT NOT NULL DEFAULT 0, collapsed BOOLEAN NOT NULL DEFAULT false,
+  settings JSONB NOT NULL DEFAULT '{}'::jsonb, created_by TEXT, created_date TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS idx_dashboard_sections_group ON mes_dashboard_sections (dashboard_group_id);
+ALTER TABLE mes_dashboards ADD COLUMN IF NOT EXISTS section_id INT REFERENCES mes_dashboard_sections(section_id) ON DELETE SET NULL;
+ALTER TABLE mes_dashboards_group ADD COLUMN IF NOT EXISTS version INT;
+CREATE TABLE IF NOT EXISTS mes_dashboard_backups (backup_id SERIAL PRIMARY KEY,
+  dashboard_group_id INT NOT NULL REFERENCES mes_dashboards_group(dashboard_group_id) ON DELETE CASCADE,
+  reason TEXT NOT NULL, payload JSONB NOT NULL, created_by TEXT, created_date TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS idx_dashboard_backups_group ON mes_dashboard_backups (dashboard_group_id);
+```
+Verificación (LECTURA): las columnas y tablas nuevas aparecen en `information_schema.columns`; conteos sin cambio (134 / 11).
+
+### DATOS — prueba de duplicar e importar (Fase 6, pedido por el usuario)
+Desde la UI (`localhost:8100` + backend local), con el usuario de pruebas:
+- `POST /dashboardsGroup/7/duplicate` → transacción: `INSERT INTO mes_dashboards_group (...)` → **tablero 27** "Dashboard 1 (copia)" (copia `settings`), e `INSERT INTO mes_dashboards (...) SELECT ... FROM mes_dashboards WHERE dashboard_group_id = 7` → 18 widgets.
+- `POST /dashboardsGroup/27/import` → transacción con 2 `INSERT INTO mes_dashboards` → widgets **273** ("Importado: gráfica") y **274** ("Importado: gauge sin sensor").
+- El tablero 7 no se modificó.
+- Limpieza (pedida por el usuario): `DELETE /dashboardsGroup/27` → `DELETE FROM mes_dashboards WHERE dashboard_group_id = 27` (20 widgets, incl. 273 y 274) y `DELETE FROM mes_dashboards_group WHERE dashboard_group_id = 27`. Verificado: `GET dashboards/group/27` → 404.
+
+### DATOS — estilo de prueba en el tablero 7 (pedido por el usuario)
+Desde la UI (Configuración general → Estilo de este tablero → Guardar estilo) → `PUT /api/dashboardsGroup/7/settings` (200). Equivale a:
+```sql
+UPDATE mes_dashboards_group
+   SET settings = '{"appearance":{},"style":{"bg":"#05022e","pageBg":"#e9ecf3","radius":6,"shadow":"none","headerBg":"#05022e","textColor":"#ffffff","headerText":"#ffffff","mutedColor":"#9aa3c7"}}'::jsonb
+ WHERE dashboard_group_id = 7;
+```
+Verificación (LECTURA): `SELECT dashboard_group_id, settings FROM mes_dashboards_group WHERE dashboard_group_id = 7;` y `count(*) FILTER (WHERE settings <> '{}')` → 1 tablero con estilo. Tras recargar, el tablero se ve con el estilo guardado.
+Revertir: "Quitar todo" + "Guardar estilo", o `UPDATE mes_dashboards_group SET settings = '{}'::jsonb WHERE dashboard_group_id = 7;`
+
+### LECTURA — revisión del estilo personalizado en el navegador
+Vista previa del estilo del tablero (modo CSS y campos) y del estilo por widget en el editor. El backend local aún no tenía la ruta nueva (404 en `GET dashboardsGroup/7/settings`), así que el editor quedó en vista previa. **No se guardó nada**: `mes_dashboards_group.settings` sigue `{}` en los 11 tableros.
+
+### ESQUEMA — estilo personalizado por tablero (`mes_dashboards_group.settings`)
+Motivo: estilos tipo Ubidots a nivel tablero (Fase 6). Revisado antes (LECTURA): `information_schema.columns` de `mes_dashboards_group` → 7 columnas, sin `settings`; 11 filas. Comando `node -e` desde `iot-services-rd` (sin archivo).
+```sql
+ALTER TABLE mes_dashboards_group ADD COLUMN IF NOT EXISTS settings JSONB NOT NULL DEFAULT '{}'::jsonb;
+```
+Verificación (LECTURA):
+```sql
+SELECT column_name, udt_name, is_nullable, column_default FROM information_schema.columns
+ WHERE table_schema = 'public' AND table_name = 'mes_dashboards_group' AND column_name = 'settings';
+SELECT count(*) total, count(*) FILTER (WHERE settings = '{}'::jsonb) vacias FROM mes_dashboards_group;
+```
+Resultado: `jsonb NOT NULL DEFAULT '{}'`; 11 tableros, todos `{}` (sin estilo propio). Ningún dato existente modificado. Copiado en `assets/db/indices.sql`.
+
+### LECTURA — revisión de On/Off y Contador en el navegador
+Recarga de "Dashboard 1 - INVENTARIOS PLANTA 1" (backend local ya reiniciado) y vistas previas de On/Off en el editor. Solo lecturas: `POST dashboards/data` con `latest` y `series` agregadas (`aggregation: sum`, 40 buckets, ventana "Hoy"), catálogos y `GET organizations/2/dashboard-settings`. Los cambios de tamaño se probaron solo en el DOM (sin modo edición). **No se guardó nada.**
+
+### LECTURA — revisión de widgets de contenido en el navegador
+Recarga de "Dashboard 1 - INVENTARIOS PLANTA 1" (`localhost:8100` + backend local) y vistas previas de Banner, Texto, Imagen, Reloj y Separador en el editor. Solo las lecturas habituales de la página (`GET dashboards/group/7`, catálogos, `POST dashboards/data`). **No se guardó ningún widget ni se subió ninguna imagen**: `mes_assets` sigue con 0 filas y `mes_dashboards` sin cambios.
+
+### ESQUEMA — tabla de imágenes de widgets (`mes_assets`)
+Motivo: widgets Banner e Imagen (Fase 7); Render no conserva archivos en disco. Revisado antes contra la estructura real: no existía ninguna tabla de imágenes ni columnas `bytea`. Script: `create_assets.js` (temporal).
+```sql
+CREATE TABLE IF NOT EXISTS mes_assets (
+    asset_id SERIAL PRIMARY KEY,
+    public_key TEXT NOT NULL UNIQUE,
+    organization_id INTEGER REFERENCES mes_organizations(organization_id),
+    name TEXT,
+    mime TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    bytes BYTEA NOT NULL,
+    created_by INTEGER,
+    created_date TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_assets_organization ON mes_assets (organization_id);
+```
+Verificación (LECTURA): `information_schema.columns` y `pg_indexes` de `mes_assets`; `SELECT count(*) FROM mes_assets`.
+Resultado: 9 columnas, índices `mes_assets_pkey`, `mes_assets_public_key_key`, `idx_assets_organization`; 0 filas. No toca tablas existentes.
+
+### ESQUEMA — columna de apariencia por organización
+Autorizado por el usuario ("alteremos lo necesario, todo es prueba aún"). Script: `alter_org_settings.js` (temporal).
+```sql
+ALTER TABLE mes_organizations ADD COLUMN IF NOT EXISTS dashboard_settings JSONB NOT NULL DEFAULT '{}'::jsonb;
+```
+Verificación (LECTURA):
+```sql
+SELECT column_name, udt_name, is_nullable, column_default
+  FROM information_schema.columns
+ WHERE table_schema = 'public' AND table_name = 'mes_organizations' AND column_name = 'dashboard_settings';
+SELECT count(*) total, count(*) FILTER (WHERE dashboard_settings = '{}'::jsonb) vacias FROM mes_organizations;
+```
+Resultado: columna `jsonb NOT NULL DEFAULT '{}'`; 12 organizaciones, todas con `{}` (apariencia por defecto). Ningún dato existente modificado.
+
+### LECTURA — estructura completa (para `esquema-bd.md`)
+Script reutilizable: [`scripts/db/schema-snapshot.js`](../scripts/db/schema-snapshot.js).
+```sql
+SELECT table_name, column_name, data_type, udt_name, is_nullable, column_default, character_maximum_length, ordinal_position
+  FROM information_schema.columns WHERE table_schema = 'public' ORDER BY table_name, ordinal_position;
+-- llaves primarias
+SELECT tc.table_name, kcu.column_name FROM information_schema.table_constraints tc
+  JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
+ WHERE tc.table_schema = 'public' AND tc.constraint_type = 'PRIMARY KEY';
+-- llaves foráneas
+SELECT tc.table_name, kcu.column_name, ccu.table_name AS ref_table, ccu.column_name AS ref_column
+  FROM information_schema.table_constraints tc
+  JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
+  JOIN information_schema.constraint_column_usage ccu ON ccu.constraint_name = tc.constraint_name AND ccu.table_schema = tc.table_schema
+ WHERE tc.table_schema = 'public' AND tc.constraint_type = 'FOREIGN KEY';
+SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' ORDER BY tablename, indexname;
+SELECT current_database(), version(), (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE');
+SELECT relname, n_live_tup FROM pg_stat_user_tables ORDER BY relname;
+```
+Resultado: 27 tablas, 277 columnas, 36 FKs, 67 índices → [esquema-bd.md](esquema-bd.md).
+
+### LECTURA — sesión en el navegador (`localhost:8100` + backend local)
+Login con el usuario de pruebas y apertura de "Dashboard 1 - INVENTARIOS PLANTA 1". Solo endpoints de lectura: `POST /login` (SELECT de usuario y compañía), `GET dashboardsGroup/byOrganizations`, `GET dashboards/group/7`, `GET machinesAndSensorsByOrganizations`, `GET machinesByOrganizations`, `GET alertsByOrganizations/pendings`, `GET organizations/1`, `POST dashboards/data` (SELECT). Se abrieron el editor y la vista previa de apariencia **sin guardar**; no se movieron widgets en modo edición.
+
+### SIMULADA — endpoints nuevos
+- `PUT /dashboards/layout` (`test_layout.js`): pool falso; se verificó 400/403, `skipped`, orden de `index` y que el UPDATE hace merge (`parameters || jsonb_build_object('layout', …)`). **No tocó la BD.**
+- `sanitizeSettings` de `/organizations/:id/dashboard-settings`: pool falso. **No tocó la BD.**
+
+### LECTURA — Fase 1: comparación de endpoints viejos vs nuevos
+Scripts `compare.js` y `test_phase1.js` (temporales), con `SET statement_timeout = '20s'` (solo afecta la sesión):
+```sql
+SELECT sensor_id, date_time FROM mes_sensor_data ORDER BY sensor_data_id DESC LIMIT 200;
+SELECT uo.user_id, m.organization_id FROM mes_sensor_data sd
+  JOIN mes_sensors s ON s.sensor_id = sd.sensor_id JOIN mes_machines m ON m.machine_id = s.machine_id
+  JOIN mes_users_org uo ON uo.organization_id = m.organization_id ORDER BY sd.sensor_data_id DESC LIMIT 1;
+SELECT s.sensor_id FROM mes_sensors s JOIN mes_machines m ON m.machine_id = s.machine_id WHERE m.organization_id = $1 ORDER BY s.sensor_id LIMIT 3;
+SELECT s.sensor_id FROM mes_sensors s JOIN mes_machines m ON m.machine_id = s.machine_id
+ WHERE m.organization_id NOT IN (SELECT organization_id FROM mes_users_org WHERE user_id = $1) LIMIT 1;
+SELECT max(date_time) FROM mes_sensor_data WHERE sensor_id = ANY($1::int[]);
+```
+Más las consultas internas (solo SELECT) de `GET sensorData/:id`, `sensorsData`, `sensorsLatest`, `sensorsDataHM` y `POST dashboards/data`, llamadas para comparar respuestas. Resultado: respuestas idénticas; acceso denegado a sensores de otra organización.
+
+---
+
+## Pendiente en la BD
+Nada pendiente al 2026-12-03. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

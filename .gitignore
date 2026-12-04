@@ -134,3 +134,9 @@ dist
 .yarn/build-state.yml
 .yarn/install-state.gz
 .pnp.*
+
+# foto de esquema generada por scripts/db/schema-snapshot.js
+schema-snapshot.json
+
+# Simulador de planta: tokens locales
+scripts/simulador.local.json

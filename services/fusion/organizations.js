@@ -3,6 +3,8 @@ const router = express.Router();
 const pool = require('../../database/pool');
 const { selectFromDB, selectByParamsFromDB } = require("../../models/sql-execute");
 const authenticateToken = require('../../middleware/authenticateToken');
+const { requireRole } = require('../../middleware/roles');
+// Escrituras: Admin/SuperAdmin (eliminar: solo SuperAdmin). 2026-12-03.
 
 //Obtener todas los registros
 router.get('/organizations', authenticateToken, async (req, res) => {
@@ -31,7 +33,7 @@ router.get('/organizations/:company', authenticateToken, async (req, res) => {
 });
 
 //Insertar multiples datos
-router.post('/organizations', authenticateToken, async (req, res) => {
+router.post('/organizations', authenticateToken, requireRole('Admin', 'SuperAdmin'), async (req, res) => {
     try {
         const payload = req.body.items || [];
 
@@ -118,7 +120,7 @@ router.post('/organizations', authenticateToken, async (req, res) => {
 
 
 // Actualizar registro por ID
-router.put('/organizations/:id', authenticateToken, async (req, res) => {
+router.put('/organizations/:id', authenticateToken, requireRole('Admin', 'SuperAdmin'), async (req, res) => {
     try {
         const { id } = req.params;
         const { Code, Name, Location, WorkMethod, BUId, Coordinates } = req.body;
@@ -181,7 +183,7 @@ router.put('/organizations/:id', authenticateToken, async (req, res) => {
 });
 
 // Eliminar registro por ID
-router.delete('/organizations/:id', authenticateToken, async (req, res) => {
+router.delete('/organizations/:id', authenticateToken, requireRole('SuperAdmin'), async (req, res) => {
     try {
         const { id } = req.params;
 
@@ -225,7 +227,7 @@ router.delete('/organizations/:id', authenticateToken, async (req, res) => {
 });
 
 //Eliminar múltiples registros
-router.delete('/organizations', authenticateToken, async (req, res) => {
+router.delete('/organizations', authenticateToken, requireRole('SuperAdmin'), async (req, res) => {
     try {
         const organizationsId = req.body.items.map(item => item.OrganizationId);
         const placeholders = organizationsId.map((_, index) => `$${index + 1}`).join(', ');

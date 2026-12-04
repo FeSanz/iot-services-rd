@@ -5,6 +5,27 @@ const { sensorDataHandler, sensorsDataHandler } = require('../handlers/sensor_da
 
 const { notifySensorData } = require('../websocket/websocket');
 
+// --- Downsampling (parámetro opcional maxPoints en GET /sensorsData) ---
+const MAX_POINTS_MIN = 10;
+const MAX_POINTS_MAX = 5000;
+// Tamaños de bucket "redondos" en segundos: 1s ... 1 semana.
+const BUCKET_STEPS = [1, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800];
+// ROUND(...,4) en lugar de ::numeric(10,2) para no desbordar con valores grandes.
+const DOWNSAMPLE_AGGREGATIONS = {
+    avg: 'ROUND(AVG(sd.value), 4)',
+    max: 'MAX(sd.value)',
+    min: 'MIN(sd.value)',
+    median: 'ROUND(percentile_cont(0.5) WITHIN GROUP (ORDER BY sd.value)::numeric, 4)',
+    sum: 'SUM(sd.value)',
+    count: 'COUNT(sd.value)'
+};
+
+// Bucket más pequeño de BUCKET_STEPS que deja como máximo maxPoints buckets en el rango.
+function pickBucketSeconds(rangeSeconds, maxPoints) {
+    const ideal = rangeSeconds / maxPoints;
+    return BUCKET_STEPS.find(step => step >= ideal) || BUCKET_STEPS[BUCKET_STEPS.length - 1];
+}
+
 //obtener datos de sensores por dispositivo
 router.get('/sensorData/:sensorID', async (req, res) => {
     const { sensorID } = req.params;
@@ -62,18 +83,8 @@ router.get('/sensorsLatest', async (req, res) => {
     }
 
     try {
-        const query = `
-      SELECT DISTINCT ON (sd.sensor_id)
-        sd.sensor_id,
-        s.name AS sensor_name,
-        sd.value,
-        sd.date_time
-      FROM mes_sensor_data sd
-      JOIN mes_sensors s ON sd.sensor_id = s.sensor_id
-      WHERE sd.sensor_id = ANY($1::int[])
-        AND sd.date_time IS NOT NULL
-      ORDER BY sd.sensor_id, sd.date_time DESC
-    `;
+        // Misma consulta rápida que el lote de tableros (última fila por sensor con el índice).
+        const query = require('./sensor_queries').LATEST_SQL;
 
         const result = await pool.query(query, [sensorIDs]);
 
@@ -130,6 +141,41 @@ router.get('/sensorsData', async (req, res) => {
 
     // Lapsos válidos admitidos por Postgres en date_trunc (ej: 'minute', 'hour', 'day', 'week', 'month')
     // Nota: Si desde el UI envías algo como "1 hour", Postgres lo maneja mejor con intervalos, pero para 'date_trunc' pasamos el string limpio.
+
+    // --- DOWNSAMPLING OPCIONAL (maxPoints) ---
+    // Parámetro nuevo y opcional. Si NO se envía, el endpoint se comporta exactamente igual que antes.
+    // Si se envía (y no viene period+aggregation), se agrupa en buckets de tamaño automático según el
+    // rango start-end para devolver como máximo ~maxPoints puntos por sensor.
+    let downsampling = null;
+    if (req.query.maxPoints !== undefined && !usarAgregacion) {
+        const maxPoints = parseInt(req.query.maxPoints, 10);
+        if (isNaN(maxPoints) || maxPoints < MAX_POINTS_MIN || maxPoints > MAX_POINTS_MAX) {
+            return res.status(400).json({
+                errorsExistFlag: true,
+                message: `maxPoints debe ser un entero entre ${MAX_POINTS_MIN} y ${MAX_POINTS_MAX}`
+            });
+        }
+        const startMs = Date.parse(start);
+        const endMs = Date.parse(end);
+        if (isNaN(startMs) || isNaN(endMs) || endMs <= startMs) {
+            return res.status(400).json({
+                errorsExistFlag: true,
+                message: 'maxPoints requiere start y end válidos (end posterior a start)'
+            });
+        }
+        const aggDown = (aggregation || 'avg').toLowerCase();
+        if (!DOWNSAMPLE_AGGREGATIONS[aggDown]) {
+            return res.status(400).json({
+                errorsExistFlag: true,
+                message: `La agregación '${aggregation}' no es válida. Use una de estas: ${Object.keys(DOWNSAMPLE_AGGREGATIONS).join(', ')}`
+            });
+        }
+        downsampling = {
+            maxPoints,
+            aggregation: aggDown,
+            bucketSeconds: pickBucketSeconds((endMs - startMs) / 1000, maxPoints)
+        };
+    }
 
     try {
         const sensorsData = [];
@@ -235,6 +281,27 @@ router.get('/sensorsData', async (req, res) => {
                     GROUP BY s.name, sd.sensor_id, ${timeExpressionStart}
                     ORDER BY date_time DESC 
                     ${limitClause}`;
+            } else if (downsampling) {
+                // Downsampling por maxPoints: buckets de bucketSeconds alineados a epoch.
+                // Mismas columnas que la rama agregada para conservar la forma de la respuesta.
+                values.push(downsampling.bucketSeconds);
+                const bucketParam = `$${paramIndex++}`;
+                const bucketStart = `to_timestamp(floor(extract(epoch from sd.date_time) / ${bucketParam}::int) * ${bucketParam}::int)`;
+                const bucketEnd = `(${bucketStart} + make_interval(secs => ${bucketParam}::int))`;
+                query = `
+                    SELECT
+                        NULL AS sensor_data_id,
+                        s.name AS sensor_name,
+                        ${DOWNSAMPLE_AGGREGATIONS[downsampling.aggregation]} AS value,
+                        ${bucketStart} AS date_time,
+                        ${bucketEnd} AS date_time_end,
+                        'Lapso de: ' || ${bucketStart}::text || ' a ' || ${bucketEnd}::text AS comment
+                    FROM mes_sensor_data sd
+                    JOIN mes_sensors s ON sd.sensor_id = s.sensor_id
+                    ${whereClause}
+                    GROUP BY s.name, sd.sensor_id, ${bucketStart}
+                    ORDER BY date_time DESC
+                    ${limitClause}`;
             } else {
                 // Query original intacta (Cuando NO se agrupa)
                 query = `
@@ -262,12 +329,15 @@ router.get('/sensorsData', async (req, res) => {
             });
         }
 
-        res.status(200).json({
+        const body = {
             errorsExistFlag: false,
             message: "OK",
             totalSensors: sensorsData.length,
             items: sensorsData
-        });
+        };
+        // Solo se agrega cuando se pidió maxPoints; sin él la respuesta es idéntica a la anterior.
+        if (downsampling) body.downsampling = downsampling;
+        res.status(200).json(body);
 
     } catch (error) {
         console.error('Error al obtener datos:', error);

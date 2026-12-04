@@ -31,15 +31,20 @@ const PORT = parseInt(process.env.MQTT_BROKER_PORT) || 1883;
 // Ver nota al final del archivo sobre cómo desacoplar esto.
 // ================================================================
 async function verifyDeviceToken(token) {
-    if (!token) return false;
+    if (!token) return null;
 
     const result = await pool.query(
         'SELECT machine_id FROM mes_machines WHERE token = $1 LIMIT 1',
         [token]
     );
 
-    return result.rows.length > 0;
+    // machine_id del dispositivo (o null si el token no existe)
+    return result.rows.length > 0 ? result.rows[0].machine_id : null;
 }
+
+// Instancia del broker para que otros módulos publiquen (widgets de control). 2026-12-03.
+let brokerInstance = null;
+const getBroker = () => brokerInstance;
 
 async function buildAedes() {
     const aedes = await Aedes.createBroker();
@@ -50,9 +55,9 @@ async function buildAedes() {
         const token = username || (password ? password.toString() : null);
 
         try {
-            const valid = await verifyDeviceToken(token);
+            const machineId = await verifyDeviceToken(token);
 
-            if (!valid) {
+            if (machineId === null) {
                 const error = new Error('Token de dispositivo inválido');
                 error.returnCode = 4; // MQTT 3.1.1: Bad username or password
                 return callback(error, false);
@@ -62,6 +67,7 @@ async function buildAedes() {
             // cada publish; sensorDataHandler/sensorsDataHandler igual lo
             // vuelven a validar contra mes_machines al insertar.
             client.deviceToken = token;
+            client.machineId = machineId;
             callback(null, true);
         } catch (err) {
             console.error('[MQTT-BROKER] Error autenticando dispositivo:', err.message);
@@ -128,6 +134,30 @@ async function buildAedes() {
         }
     });
 
+    // ============================================================
+    // COMANDOS (widgets de control) — 2026-12-03
+    // ------------------------------------------------------------
+    // comandos/<machine_id>/<sensor_var>   payload {"value", "command_id", "sensor_id", "ts"}
+    // Un dispositivo solo puede suscribirse a los comandos de SU máquina
+    // (comandos/<su machine_id>/... o comandos/<su machine_id>/#).
+    // Nadie publica en comandos/ salvo el servidor (los clientes MQTT no).
+    // ============================================================
+    aedes.authorizeSubscribe = (client, sub, callback) => {
+        const parts = String(sub.topic || '').split('/');
+        if (parts[0] === 'comandos' || parts[0] === '#' || parts[0] === '+') {
+            const own = client && String(client.machineId) === parts[1];
+            // Se niega solo esa suscripción (SUBACK 0x80) sin cerrar la conexión del dispositivo
+            if (!own) return callback(null, null);
+        }
+        callback(null, sub);
+    };
+    aedes.authorizePublish = (client, packet, callback) => {
+        if (client && String(packet.topic || '').startsWith('comandos/')) {
+            return callback(new Error('Los comandos solo los publica el servidor'));
+        }
+        callback(null);
+    };
+
     aedes.on('clientError', (client, err) => {
         console.error(`[MQTT-BROKER] clientError cliente=${client?.id || 'desconocido'}:`, err.message);
     });
@@ -141,6 +171,7 @@ async function buildAedes() {
 
 async function startMqttBroker() {
     const aedes = await buildAedes();
+    brokerInstance = aedes;
     const server = net.createServer(aedes.handle);
 
     server.listen(PORT, () => {
@@ -154,4 +185,4 @@ async function startMqttBroker() {
     return { aedes, server };
 }
 
-module.exports = { startMqttBroker };
+module.exports = { startMqttBroker, getBroker };

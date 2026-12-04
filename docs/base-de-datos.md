@@ -1,0 +1,43 @@
+# Base de datos (Postgres en Render)
+
+Esquema de referencia en `assets/db/tables.sql` (no se aplica solo). Índices en `tables.sql` (final) e `indices.sql` (ajustes/modificaciones). Columnas `snake_case`; la API las expone en PascalCase vía alias.
+
+## Tablas
+
+| Tabla | Clave / relaciones | Propósito |
+|---|---|---|
+| `mes_companies` | `company_id` | Empresa (tenant) |
+| `mes_settings` | → company | Config por empresa (`type`: Fusion, MQTT, …; name/value) |
+| `mes_users` | `user_id` | Usuarios (`role`, `level`, `rfid`, password en texto plano hoy) |
+| `mes_organizations` | → company | Plantas/organizaciones (`coordinates`, `bu_id`) |
+| `mes_users_org` | user ↔ organization | Acceso de usuario a organización |
+| `mes_user_push_tokens` | → user | Tokens FCM (no está en `tables.sql`, sí en uso) |
+| `mes_failures` | → company | Catálogo de fallas |
+| `mes_items` | → company | Artículos |
+| `mes_shifts`, `mes_resources` | → organization | Turnos, recursos |
+| `mes_machines` | → organization | Máquinas (`token` = credencial del dispositivo, `work_center_*`) |
+| `mes_sensors` | → machine | Sensores (`var` = nombre de variable en la ingesta, `icon`) |
+| `mes_sensor_data` | → sensor | **Serie de tiempo** (`value NUMERIC`, `date_time TIMESTAMPTZ`, `comment`) |
+| `mes_alerts` | → machine, failure | Alertas andon (status, tiempos de respuesta/reparación) |
+| `mes_work_orders` | → org, machine, item | OTs |
+| `mes_work_execution`, `mes_work_dispatch` | → work_order | Avance y despacho |
+| `mes_kpis` | → machine, work_order | KPIs (disponibilidad, performance, calidad, MTTA/MTBF/MTTR) |
+| `mes_dashboards_group` | → organization | **Dashboard** (página) — `name`, `index` |
+| `mes_dashboards` | → dashboards_group | **Widget** — `index`, `col_size`, `date_range`, `color`, `border_flag`, `parameters JSONB` |
+| `mes_event_rules` / `_conditions` / `_active_states` / `_logs` | → organization, sensor | Módulo Eventos (ya creadas en producción) |
+
+## Índices relevantes
+
+- `idx_sensor_data_sensor (sensor_id)`.
+- `idx_sensor_data_sensor_time (sensor_id, date_time DESC)` — definido en `indices.sql` (2026-12-03); **ya existe** en producción (ver [esquema-bd.md](esquema-bd.md)).
+- Índices simples por FK en casi todas las tablas.
+
+## Notas
+
+- La BD del `.env` es la única (Render `mes_kj12`, la usa también el backend desplegado). Por ahora **solo hay datos de prueba**; los cambios de esquema necesarios se aplican de forma aditiva y se registran aquí y en el CHANGELOG.
+
+- Tablas usadas por el código que **no** están en `tables.sql`: `mes_user_push_tokens`, `mes_campaigns`, `mes_verification_codes`, `mes_work_centers`, `mes_user_machines`. Antes de asumir su esquema, verificar contra la BD real. (`mes_resources` y `mes_kpis` están en `tables.sql` pero el código no las consulta directamente.)
+- `mes_organizations.dashboard_settings JSONB NOT NULL DEFAULT '{}'` (apariencia de dashboards) — **aplicada 2026-12-03** (en `indices.sql` y `tables.sql`).
+- `mes_dashboards_group.settings JSONB NOT NULL DEFAULT '{}'` (estilo del tablero: `{ appearance, style }`) — **aplicada 2026-12-03** (en `indices.sql`).
+- Tabla `mes_assets` (imágenes de widgets, BYTEA, clave pública aleatoria) — **creada 2026-12-03** (en `indices.sql` y `tables.sql`).
+- `indices.sql` contiene `ALTER TABLE mes_dashboards ADD COLUMN border_flag` (ya aplicado) y el `setval` de la secuencia de `mes_sensor_data`.

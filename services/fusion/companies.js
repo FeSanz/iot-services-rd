@@ -4,10 +4,24 @@ const pool = require('../../database/pool');
 const authenticateToken = require('../../middleware/authenticateToken');
 const { selectFromDB, selectByParamsFromDB } = require("../../models/sql-execute");
 
-//Insertar compañía
+const jwt = require('jsonwebtoken');
+const { isSetupMode } = require('../../middleware/roles');
+
+/** Rol del token si viene uno válido (sin exigirlo). */
+function optionalRole(req) {
+    const h = req.headers['authorization'];
+    const token = h && h.split(' ')[1];
+    if (!token) return null;
+    try { return jwt.verify(token, process.env.JWT_SECRET).role || null; } catch { return null; }
+}
+
+//Insertar compañía: en la configuración inicial (sin SuperAdmin) o por un SuperAdmin. 2026-12-03.
 router.post('/companies', async (req, res) => {
     const { Name, Description, EnabledFlag } = req.body;        
     try {        
+        if (!(await isSetupMode()) && optionalRole(req) !== 'SuperAdmin') {
+            return res.status(403).json({ errorsExistFlag: true, message: 'No tienes permiso para esta acción' });
+        }
         const companyExist = await pool.query('SELECT COUNT(*) AS existCompany FROM MES_COMPANIES WHERE UPPER(name) = UPPER($1)', [Name]);
         
         if (parseInt(companyExist.rows[0].existcompany) > 0 ){

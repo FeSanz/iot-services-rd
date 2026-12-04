@@ -68,3 +68,7 @@ All three are organization-scoped — pass the `organization_id` and they fan ou
 - Console logging uses bracketed prefixes: `[MQTT]`, `[NODE]`, `[MQTT-ERP]`, `[MQTT-IOT]`. Reuse the convention for new subsystems.
 - Column names returned to the API are PascalCase (aliased via `AS "WorkOrderId"`), while DB columns themselves are `snake_case`. Many queries hand-build a JSON shape with `json_agg` / `jsonb_build_object` — when extending an endpoint, extend the existing aggregation rather than adding a second round-trip.
 - File naming has known typos that are load-bearing (route filenames are `require`d literally): `services/iot/failtures.js`, WebSocket fields `suscribed*`. Don't rename without updating every `require` and client.
+
+## Documentación
+
+Leer primero `docs/README.md`: endpoints (`docs/api.md`), esquema (`docs/base-de-datos.md`). Plan de dashboards en `../mes/docs/plan-dashboards.md`. Todo cambio relevante se registra en `docs/CHANGELOG.md` (indicar si requiere SQL en Render) y actualiza el doc del área en el mismo commit.
