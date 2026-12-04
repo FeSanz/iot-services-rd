@@ -3,6 +3,12 @@
 Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
 
 
+## 2026-12-03 — Render: Node 24 (`.node-version`)
+
+- El deploy de `main` (3dec2cf) falló al instalar: Render corre `yarn` sin `yarn.lock`, así que baja siempre lo más nuevo, y `@firebase/database-compat 2.1.8` (vía `firebase-admin`) ahora exige Node ≥ 24.12 (Render usaba 22.23).
+- `.node-version` = `24`: Render toma la última 24.x. Local ya corre en Node 24.
+- No lo causó ningún cambio de código ni de `package.json`. Sin SQL.
+
 ## 2026-12-03 — App Android: simulador de planta
 
 - `tools/simulador-android/`: app nativa sencilla (Kotlin, sin Compose) que hace lo mismo que `scripts/simulador-planta.js` desde el teléfono. Se abre en Android Studio.
