@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Simulador" parent="Theme.Material3.DayNight">
+        <item name="colorPrimary">#8AB4FF</item>
+        <item name="colorOnPrimary">#0B1F44</item>
+    </style>
+</resources>

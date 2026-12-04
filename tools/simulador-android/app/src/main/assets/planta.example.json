@@ -1,0 +1,37 @@
+{
+  "url": "https://iot-services-rd-ww45.onrender.com/api",
+  "devices": [
+    {
+      "id": "l1-env",
+      "name": "Línea 1 · Envasadora",
+      "token": "",
+      "intervalSec": 10,
+      "enabled": true,
+      "vars": [
+        { "key": "motor", "label": "Motor", "mode": "onoff", "value": 1, "period": 1800 },
+        { "key": "speed", "label": "Velocidad", "unit": "ppm", "mode": "random", "min": 110, "max": 130, "decimals": 1 },
+        { "key": "pzs", "label": "Piezas por envío", "unit": "pzs", "mode": "random", "min": 18, "max": 22, "decimals": 0 },
+        { "key": "temp", "label": "Temp. de sellado", "unit": "°C", "mode": "wave", "min": 176, "max": 186, "period": 900, "decimals": 1 },
+        { "key": "vib", "label": "Vibración", "unit": "mm/s", "mode": "random", "min": 1.6, "max": 3.2, "decimals": 2 },
+        { "key": "power", "label": "Potencia", "unit": "kW", "mode": "random", "min": 8.5, "max": 10.5, "decimals": 2 },
+        { "key": "alarm", "label": "Alarma", "mode": "onoff", "value": 0, "period": 3600 }
+      ]
+    },
+    {
+      "id": "srv-cm",
+      "name": "Servicios · Aire y agua",
+      "token": "",
+      "intervalSec": 10,
+      "enabled": true,
+      "vars": [
+        { "key": "comp", "label": "Compresor", "mode": "onoff", "value": 1, "period": 240 },
+        { "key": "pres", "label": "Presión de aire", "unit": "bar", "mode": "wave", "min": 6.0, "max": 7.5, "period": 300, "decimals": 2 },
+        { "key": "level", "label": "Nivel del tanque", "unit": "%", "mode": "wave", "min": 20, "max": 90, "period": 3600, "decimals": 1 },
+        { "key": "pump", "label": "Bomba", "mode": "onoff", "value": 0, "period": 900 },
+        { "key": "flow", "label": "Flujo", "unit": "L/min", "mode": "random", "min": 0, "max": 50, "decimals": 1 },
+        { "key": "tamb", "label": "Temp. ambiente", "unit": "°C", "mode": "wave", "min": 20, "max": 29, "period": 86400, "decimals": 1, "intervalSec": 60 },
+        { "key": "hum", "label": "Humedad", "unit": "%", "mode": "wave", "min": 45, "max": 65, "period": 86400, "decimals": 1, "intervalSec": 60 }
+      ]
+    }
+  ]
+}

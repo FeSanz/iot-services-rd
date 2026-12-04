@@ -3,6 +3,16 @@
 Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
 
 
+## 2026-12-03 — App Android: simulador de planta
+
+- `tools/simulador-android/`: app nativa sencilla (Kotlin, sin Compose) que hace lo mismo que `scripts/simulador-planta.js` desde el teléfono. Se abre en Android Studio.
+- Varios dispositivos (token) con varias variables. Cada variable tiene su modo: aleatorio, onda, fijo, encendido/apagado o contador. El intervalo va por dispositivo, y opcionalmente uno propio por variable.
+- Envía en segundo plano (servicio con notificación fija) y vuelve a arrancar tras reiniciar el teléfono. La configuración se guarda en el teléfono, con *Restaurar predefinido* por dispositivo y *Restaurar todo*.
+- Muestra lo que manda: registro de envíos, JSON del último envío (token oculto) y el valor actual de cada variable.
+- Predefinidos de *Planta Demo*: `assets/planta.example.json`. Los tokens van en `assets/planta.json`, que está en `.gitignore`.
+- Probada en emulador (Android 9) contra Render: envía con la app cerrada y la pantalla apagada.
+- Sin cambios de backend ni SQL.
+
 ## 2026-12-03 — Tamaño de widgets del tablero
 
 - `services/iot/dashboard_group_settings.js`: `sanitizeView` acepta `zoom` (50–150, redondeado a 5; 100 no se guarda). Lo usa el control *Tamaño* del modo Organizar.
