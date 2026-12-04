@@ -339,5 +339,12 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 - **ESQUEMA** (aditivo): `ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS permissions JSONB` (también en `assets/db/indices.sql`).
 - **LECTURA**: `information_schema.columns` de `mes_users` → `role_id` integer, `dashboards` ARRAY, `permissions` jsonb. Ningún usuario tiene ajustes todavía.
 
+## 2026-12-04 — Rol Master (plantilla nueva) asignado al usuario 1
+
+- **LECTURA**: usuarios con `role` SuperAdmin/Admin y el correo pedido → usuario 1 (SuperAdmin, role_id 1). Hay 6 SuperAdmin y 7 Admin con Administrador.
+- **DATOS**: `INSERT INTO mes_roles (company_id, key, name, description, permissions, is_system) VALUES (NULL, 'master', 'Master', 'Control total de la plataforma', <todas las áreas en admin>, TRUE) ON CONFLICT DO NOTHING` → role_id 19.
+- **DATOS**: `UPDATE mes_users SET role_id = 19 WHERE user_id = 1 AND email = …` (`role` sigue en SuperAdmin).
+- Deshacer: `UPDATE mes_users SET role_id = 1 WHERE user_id = 1; DELETE FROM mes_roles WHERE key = 'master' AND company_id IS NULL;`
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

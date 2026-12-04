@@ -8,6 +8,7 @@ const pool = require('../../database/pool');
 const { TEMPLATES, LEGACY, LEGACY_MATRIX, AREAS, normalizePermissions } = require('../../services/iot/permissions');
 
 const APPLY = process.argv.includes('--apply');
+const RESET = process.argv.includes('--reset'); // regresa las plantillas a las del código (pisa ediciones de un Master)
 // AccessManager no tiene plantilla equivalente (ve usuarios): se queda con el rol viejo.
 const SKIP = new Set(['AccessManager']);
 
@@ -22,10 +23,10 @@ function diff(a, b) {
                 INSERT INTO mes_roles (company_id, key, name, description, permissions, is_system)
                 VALUES (NULL, $1, $2, $3, $4, TRUE)
                 ON CONFLICT (key) WHERE company_id IS NULL
-                DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description, permissions = EXCLUDED.permissions, updated_date = now()`,
+                DO ${RESET ? 'UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description, permissions = EXCLUDED.permissions, updated_date = now()' : 'NOTHING'}`,
                 [t.key, t.name, t.description, JSON.stringify(normalizePermissions(t.permissions))]);
         }
-        console.log('Plantillas al día');
+        console.log(RESET ? 'Plantillas al día' : 'Plantillas que faltaban creadas');
     }
     const roles = (await pool.query('SELECT role_id, key FROM mes_roles WHERE company_id IS NULL')).rows;
     const idOf = Object.fromEntries(roles.map(r => [r.key, r.role_id]));

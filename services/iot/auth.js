@@ -137,7 +137,7 @@ router.post('/login', async (req, res) => {
                 Type: user.type,
                 Level: user.level,
                 Company: company.rows[0],
-                ...(access ? { RoleId: access.roleId, RoleName: access.roleName, Permissions: access.permissions, Dashboards: access.dashboards } : {})
+                ...(access ? { RoleId: access.roleId, RoleKey: access.roleKey, RoleName: access.roleName, Permissions: access.permissions, Dashboards: access.dashboards } : {})
             }
         });
     } catch (error) {
@@ -151,7 +151,7 @@ router.post('/login', async (req, res) => {
 router.get('/permissions/me', authenticateToken, async (req, res) => {
     try {
         const a = await accessForUser(req.user.user_id, req.user.role);
-        res.json({ errorsExistFlag: false, message: 'OK', items: { RoleId: a.roleId, RoleName: a.roleName, Permissions: a.permissions, Dashboards: a.dashboards } });
+        res.json({ errorsExistFlag: false, message: 'OK', items: { RoleId: a.roleId, RoleKey: a.roleKey, RoleName: a.roleName, Permissions: a.permissions, Dashboards: a.dashboards } });
     } catch (e) {
         console.error('permissions/me:', e.message);
         res.status(500).json({ errorsExistFlag: true, message: 'Error en el servidor' });

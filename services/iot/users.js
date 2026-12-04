@@ -6,7 +6,7 @@ const pool = require('../../database/pool');
 const { hashPassword } = require('../../lib/passwords');
 const { companyOf, isSetupMode } = require('../../middleware/roles');
 const { forgetAccess, requirePermission, hasPermission, loadAccess } = require('../../middleware/permissions');
-const { accessForUser, normalizePermissions, LEGACY_MATRIX } = require('./permissions');
+const { accessForUser, normalizePermissions, LEGACY_MATRIX, isMaster } = require('./permissions');
 const rolesRouter = require('./roles');
 const { userAccessFields, withinLevels } = rolesRouter;
 
@@ -15,9 +15,10 @@ const { userAccessFields, withinLevels } = rolesRouter;
 
 /** ¿Los permisos de `target` caben en los míos? */
 async function canManage(req, target) {
-    const mine = (await loadAccess(req)).permissions;
-    const theirs = (await accessForUser(target.user_id, target.role)).permissions;
-    return withinLevels(theirs, mine);
+    const me = await loadAccess(req);
+    const them = await accessForUser(target.user_id, target.role);
+    if (isMaster(them) && !isMaster(me)) return false; // a un Master solo lo toca otro Master
+    return withinLevels(them.permissions, me.permissions);
 }
 /** ¿Puedo dar el rol base `role`? (equivale a su matriz vieja) */
 async function canGiveBaseRole(req, role) {

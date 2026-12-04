@@ -2,7 +2,7 @@
 //
 // GET    /roles        plantillas del sistema + roles de mi compañía (Usuarios: Ver)
 // POST   /roles        crear rol de mi compañía (Usuarios: Administrar)
-// PUT    /roles/:id    editar rol de mi compañía; las plantillas no se editan (se copian)
+// PUT    /roles/:id    editar rol de mi compañía; las plantillas solo las edita un Master (aplica a todas las compañías)
 // DELETE /roles/:id    borrar rol sin usuarios asignados
 //
 // Nadie da más de lo que tiene: cada área del rol ≤ la del editor y, si el editor tiene tableros limitados,
@@ -13,7 +13,7 @@ const pool = require('../../database/pool');
 const authenticateToken = require('../../middleware/authenticateToken');
 const { companyOf } = require('../../middleware/roles');
 const { requirePermission, loadAccess, forgetAll } = require('../../middleware/permissions');
-const { AREAS, LEVELS, normalizePermissions, normalizeOverrides, normalizeScope } = require('./permissions');
+const { AREAS, LEVELS, normalizePermissions, normalizeOverrides, normalizeScope, isMaster } = require('./permissions');
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const send = (res, e, label) => {
@@ -72,6 +72,7 @@ async function userAccessFields(client, req, body, companyId) {
         else {
             const role = await roleFor(client, body.role_id, companyId);
             if (!role) throw fail(400, 'Rol no válido');
+            if (role.key === 'master' && role.company_id === null && !isMaster(access)) throw fail(403, 'Solo un Master da el rol Master');
             if (!withinLevels(normalizePermissions(role.permissions), access.permissions)) throw fail(403, 'No puedes dar un rol con más permisos que el tuyo');
             out.role_id = role.role_id;
         }
@@ -140,8 +141,12 @@ router.put('/roles/:id', authenticateToken, requirePermission('users', 'admin'),
         const company = await companyOf(req.user.user_id);
         const role = await roleFor(pool, req.params.id, company);
         if (!role) throw fail(404, 'Rol no encontrado');
-        if (role.company_id === null) throw fail(400, 'Las plantillas no se editan: crea una copia');
-        const v = await cleanRole(pool, req, req.body || {}, company);
+        if (role.company_id === null) {
+            // Plantillas: solo Master; Master no se edita (siempre control total). Valen para todas las compañías.
+            if (!isMaster(await loadAccess(req))) throw fail(403, 'Las plantillas no se editan: crea una copia');
+            if (role.key === 'master') throw fail(400, 'El rol Master no se edita');
+        }
+        const v = await cleanRole(pool, req, { ...(req.body || {}), ...(role.company_id === null ? { dashboards: null } : {}) }, company);
         const r = await pool.query(`
             UPDATE mes_roles SET name = $1, description = $2, permissions = $3, dashboards = $4, updated_date = CURRENT_TIMESTAMP
             WHERE role_id = $5 RETURNING *`,

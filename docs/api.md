@@ -10,7 +10,7 @@ Base: `/api`. Auth: `Authorization: Bearer <JWT>` (`middleware/authenticateToken
 | POST | `/login` (devuelve token + usuario + Company.Organizations + Settings) · `/getToken` |
 | GET/POST | `/users` · PUT `/users/:user_id` · PUT `/users/:user_id/status` · DELETE `/users/:id` |
 | GET | `/force-logout/:userId` (revoca tokens en memoria) · `/userNumber` |
-| GET | `/permissions/me` → `{ RoleId, RoleName, Permissions, Dashboards }` (2026-12-04) |
+| GET | `/permissions/me` → `{ RoleId, RoleKey, RoleName, Permissions, Dashboards }` (2026-12-04; el frontend lo pide al navegar, máx. 1/min) |
 
 `PUT /users/:user_id`: si `password` llega vacío (o igual al guardado) se conserva la actual (2026-12-03).
 
@@ -24,7 +24,7 @@ Permisos (2026-12-03): `GET /users` → Admin, SuperAdmin, AccessManager (solo s
 |---|---|---|
 | GET | `/roles` | `{ areas, levels, items: [{ role_id, company_id, key, name, description, permissions, dashboards, is_system, users }] }` (Usuarios: Ver) |
 | POST | `/roles` | `{ name, description?, permissions, dashboards? }` → rol de mi compañía (Usuarios: Administrar). 409 nombre repetido |
-| PUT | `/roles/:id` | igual que POST; solo roles propios (las plantillas se copian) |
+| PUT | `/roles/:id` | igual que POST; roles propios, o plantillas si eres **Master** (aplica a todas las compañías; sin alcance de tableros). La plantilla Master no se edita. Solo un Master da el rol Master o edita a un usuario Master |
 | DELETE | `/roles/:id` | solo roles propios sin usuarios (409 si tiene) |
 
 **Ajustes por usuario (2026-12-04)**: `POST/PUT /users` con `permissions: { área: nivel }` (o null) se guardan en `mes_users.permissions` y se aplican sobre el rol. `GET /users` los devuelve en `custom_permissions`.

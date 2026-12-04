@@ -3,6 +3,14 @@
 Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
 
 
+## 2026-12-04 — Rol Master y plantillas editables
+
+- **SQL: YA APLICADO en Render** (datos): plantilla `master` (role_id 19, todas las áreas en admin) y asignada al usuario 1. Ver `docs/bitacora-bd.md`.
+- `permissions.js`: plantilla `master` e `isMaster(access)`. `/login` y `/permissions/me` devuelven `RoleKey`.
+- `PUT /roles/:id`: un Master edita las plantillas (valen para todas las compañías, sin alcance); la de Master no se edita. Los cambios se aplican a sus usuarios en ≤ 30 s (caché) y el frontend los toma al navegar.
+- Solo un Master asigna el rol Master; a un usuario Master solo lo edita, desactiva o borra otro Master.
+- `apply-roles.js` y `migrate-user-roles.js` ya no pisan plantillas existentes (ediciones del Master); `--reset` las regresa a las del código.
+
 ## 2026-12-04 — Permisos propios por usuario (rol + ajustes)
 
 - **SQL: YA APLICADO en Render** (aditivo): `ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS permissions JSONB`. Al final de `assets/db/indices.sql`.

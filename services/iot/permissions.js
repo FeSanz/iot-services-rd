@@ -14,6 +14,8 @@ const only = (map) => ({ ...all('none'), ...map });
 
 /** Plantillas del sistema (se copian en mes_roles con company_id NULL). */
 const TEMPLATES = [
+    // Master (2026-12-04): control total de la plataforma; además edita las plantillas. Solo un Master da este rol.
+    { key: 'master', name: 'Master', description: 'Control total de la plataforma', permissions: all('admin') },
     { key: 'administrador', name: 'Administrador', description: 'Todo', permissions: all('admin') },
     {
         key: 'admin_tableros', name: 'Administrador de tableros', description: 'Crea y edita tableros y widgets',
@@ -90,6 +92,9 @@ function intersectScope(roleScope, userScope) {
     return u.filter(id => set.has(id));
 }
 
+/** ¿Es Master? (rol de control total de la plataforma). */
+const isMaster = (access) => !!access && access.roleKey === 'master';
+
 /** ¿El nivel alcanza? `can(perms, 'dashboards', 'edit')`. */
 function can(perms, area, level) {
     return LEVELS.indexOf((perms || {})[area] || 'none') >= LEVELS.indexOf(level);
@@ -133,6 +138,6 @@ async function accessForUser(userId, legacyRole) {
 }
 
 module.exports = {
-    LEVELS, AREAS, TEMPLATES, LEGACY, LEGACY_MATRIX,
+    LEVELS, AREAS, TEMPLATES, LEGACY, LEGACY_MATRIX, isMaster,
     normalizePermissions, normalizeOverrides, applyOverrides, normalizeScope, intersectScope, can, legacyAccess, accessForUser,
 };
