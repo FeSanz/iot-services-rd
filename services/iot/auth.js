@@ -4,6 +4,8 @@ const router = express.Router();
 const pool = require('../../database/pool');
 const { verifyPassword, hashPassword } = require('../../lib/passwords');
 const { isSetupMode } = require('../../middleware/roles');
+const authenticateToken = require('../../middleware/authenticateToken');
+const { accessForUser } = require('./permissions');
 
 // Límite de intentos fallidos de login (en memoria, por correo + IP): 8 fallos → 15 min de espera. 2026-12-03.
 const MAX_FAILS = 8;
@@ -120,6 +122,9 @@ router.post('/login', async (req, res) => {
         `, [user.user_id]);
 
         const token = generateToken(user); // ✅ Generar el token
+        // Permisos por área y alcance de tableros (fase 1 de roles, 2026-12-04). Si falla, el login sigue como antes.
+        let access = null;
+        try { access = await accessForUser(user.user_id, user.role); } catch (e) { console.error('Permisos del usuario:', e.message); }
 
         return res.json({
             errorsExistFlag: false,
@@ -131,7 +136,8 @@ router.post('/login', async (req, res) => {
                 Name: user.name,
                 Type: user.type,
                 Level: user.level,
-                Company: company.rows[0]
+                Company: company.rows[0],
+                ...(access ? { RoleId: access.roleId, RoleName: access.roleName, Permissions: access.permissions, Dashboards: access.dashboards } : {})
             }
         });
     } catch (error) {
@@ -140,6 +146,17 @@ router.post('/login', async (req, res) => {
     }
 });
 
+
+/** Permisos vigentes del usuario de la sesión (para refrescar sin volver a entrar). 2026-12-04. */
+router.get('/permissions/me', authenticateToken, async (req, res) => {
+    try {
+        const a = await accessForUser(req.user.user_id, req.user.role);
+        res.json({ errorsExistFlag: false, message: 'OK', items: { RoleId: a.roleId, RoleName: a.roleName, Permissions: a.permissions, Dashboards: a.dashboards } });
+    } catch (e) {
+        console.error('permissions/me:', e.message);
+        res.status(500).json({ errorsExistFlag: true, message: 'Error en el servidor' });
+    }
+});
 
 // Token temporal SOLO para la configuración inicial (cuando aún no hay ningún SuperAdmin). 2026-12-03.
 router.post('/getToken', async (req, res) => {

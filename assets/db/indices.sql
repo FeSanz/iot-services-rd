@@ -83,3 +83,23 @@ CREATE TABLE IF NOT EXISTS mes_control_commands (
     created_date TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_control_commands_sensor ON mes_control_commands (sensor_id, created_date DESC);
+
+/**********************/
+/*** Roles y permisos por área — fase 1, 2026-12-04 (YA APLICADO en Render; plantillas con scripts/db/apply-roles.js) ***/
+CREATE TABLE IF NOT EXISTS mes_roles (
+    role_id SERIAL PRIMARY KEY,
+    company_id INTEGER REFERENCES mes_companies(company_id) ON DELETE CASCADE, -- NULL = plantilla del sistema
+    key TEXT,                                   -- plantillas: administrador, admin_tableros, operador, visualizador, andon, integrador
+    name TEXT NOT NULL,
+    description TEXT,
+    permissions JSONB NOT NULL DEFAULT '{}',    -- { "dashboards": "admin", "control": "edit", ... } (none|view|edit|admin)
+    dashboards INTEGER[],                       -- NULL = todos; lista = solo esos dashboard_group_id
+    is_system BOOLEAN NOT NULL DEFAULT FALSE,
+    created_by INTEGER,
+    created_date TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_date TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_mes_roles_company_name ON mes_roles (COALESCE(company_id, 0), lower(name));
+CREATE UNIQUE INDEX IF NOT EXISTS ux_mes_roles_system_key ON mes_roles (key) WHERE company_id IS NULL;
+ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS role_id INTEGER REFERENCES mes_roles(role_id) ON DELETE SET NULL;
+ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS dashboards INTEGER[]; -- NULL = los del rol; lista = recorta más

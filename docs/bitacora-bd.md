@@ -303,5 +303,15 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 - **LECTURA**: `SELECT token FROM mes_machines WHERE machine_id = 1` (token del dispositivo de prueba) y sensores de la máquina 1.
 - **DATOS**: el dispositivo de prueba publicó dos veces en `sensores/rand/data` → `INSERT mes_sensor_data` (sensor 3, valor 42.5, comentario "prueba MQTT por WebSocket", ids 10517371 y 10517415). Borradas al terminar: `DELETE FROM mes_sensor_data WHERE sensor_id = 3 AND comment = 'prueba MQTT por WebSocket'`.
 
+## 2026-12-04 — Roles y permisos, fase 1 (tabla `mes_roles` y columnas en `mes_users`)
+
+- **LECTURA**: `information_schema.columns` de `mes_users`, `mes_companies`, `mes_dashboards_group`, `mes_roles`, `mes_users_org` (no existía `mes_roles` ni columnas de rol por id). `SELECT role, COUNT(*) FROM mes_users GROUP BY role` → Admin 7, Andon 4, SuperAdmin 6, Viewer 1.
+- **ESQUEMA** (aditivo, con `node scripts/db/apply-roles.js`; SQL en `assets/db/indices.sql`, bloque "Roles y permisos por área"):
+  - `CREATE TABLE IF NOT EXISTS mes_roles (role_id SERIAL PK, company_id → mes_companies ON DELETE CASCADE, key, name, description, permissions JSONB, dashboards INTEGER[], is_system, created_by, created_date, updated_date)`.
+  - `CREATE UNIQUE INDEX IF NOT EXISTS ux_mes_roles_company_name ON mes_roles (COALESCE(company_id, 0), lower(name))` y `ux_mes_roles_system_key ON mes_roles (key) WHERE company_id IS NULL`.
+  - `ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS role_id INTEGER REFERENCES mes_roles(role_id) ON DELETE SET NULL` y `ADD COLUMN IF NOT EXISTS dashboards INTEGER[]`.
+- **DATOS**: `INSERT … ON CONFLICT (key) WHERE company_id IS NULL DO UPDATE` de las 6 plantillas del sistema → role_id 1 administrador, 2 admin_tableros, 3 operador, 4 visualizador, 5 andon, 6 integrador. Se corrió dos veces para confirmar que es idempotente (mismos ids). Ningún usuario tiene `role_id` todavía: todos siguen con su rol viejo.
+- **LECTURA**: verificación (`information_schema` de `role_id`/`dashboards`; `COUNT(*)` de `mes_roles` = 6, todas de sistema) y `accessForUser` para un usuario de cada rol (`SELECT DISTINCT ON (role) user_id, role FROM mes_users` + el `SELECT` de `permissions.js`): Admin/SuperAdmin → Administrador, Viewer → Visualizador, Andon → Andon, sin límite de tableros.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-03. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

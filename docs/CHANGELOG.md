@@ -3,6 +3,15 @@
 Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
 
 
+## 2026-12-04 — Roles y permisos por área, fase 1
+
+- **SQL: YA APLICADO en Render** (aditivo; `node scripts/db/apply-roles.js`, idempotente): tabla `mes_roles` (matriz `permissions` JSONB, alcance `dashboards INTEGER[]`, `company_id` NULL = plantilla) y columnas `mes_users.role_id` y `mes_users.dashboards`. Bloque en `assets/db/indices.sql`.
+- **Plantillas del sistema** (ids 1–6): Administrador, Administrador de tableros, Operador, Visualizador, Andon, Integrador. Áreas: `dashboards, control, devices, history, events, maintenance, manufacturing, users, api`; niveles `none < view < edit < admin`.
+- `services/iot/permissions.js`: `accessForUser` (rol nuevo si hay `role_id`; si no, el rol viejo con su plantilla equivalente), alcance = intersección rol ∩ usuario, `can()`. Tolera que la tabla o columnas no existan.
+- **`POST /login`** agrega `RoleId`, `RoleName`, `Permissions` y `Dashboards` (null = todos). Si algo falla al calcularlos, el login sigue igual que antes.
+- **`GET /permissions/me`** (con sesión): los mismos datos para refrescar sin volver a entrar.
+- Nada cambia de acceso todavía: nadie tiene `role_id` y ninguna ruta usa la matriz (fase 2).
+
 ## 2026-12-04 — MQTT sobre WebSocket (`/mqtt`)
 
 - El broker propio (Aedes) también atiende en `wss://<host>/mqtt`, sobre el mismo puerto HTTP: en Render el TCP 1883 no es accesible desde fuera, así que los dispositivos no podían conectarse directo. Mismo token, topics y reglas que por TCP (`sensores/<var>/data`, `sensores/batch/<id>`, `comandos/<machine_id>/#`).

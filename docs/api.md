@@ -10,10 +10,13 @@ Base: `/api`. Auth: `Authorization: Bearer <JWT>` (`middleware/authenticateToken
 | POST | `/login` (devuelve token + usuario + Company.Organizations + Settings) · `/getToken` |
 | GET/POST | `/users` · PUT `/users/:user_id` · PUT `/users/:user_id/status` · DELETE `/users/:id` |
 | GET | `/force-logout/:userId` (revoca tokens en memoria) · `/userNumber` |
+| GET | `/permissions/me` → `{ RoleId, RoleName, Permissions, Dashboards }` (2026-12-04) |
 
 `PUT /users/:user_id`: si `password` llega vacío (o igual al guardado) se conserva la actual (2026-12-03).
 
 Permisos (2026-12-03): `GET /users` → Admin, SuperAdmin, AccessManager (solo su compañía; `password` siempre `''`). `POST/PUT/DELETE /users*` → Admin, SuperAdmin (solo SuperAdmin asigna/edita SuperAdmin; no a sí mismo: rol, desactivar, eliminar). `GET /force-logout/:id` → Admin/SuperAdmin. `POST /getToken` → solo sin SuperAdmin (configuración inicial). `POST /companies` → configuración inicial o SuperAdmin. Login: 429 tras 8 intentos fallidos (15 min).
+
+**Roles por área (fase 1, 2026-12-04, `services/iot/permissions.js`)**: `/login` agrega `RoleId`, `RoleName`, `Permissions` (`{ dashboards, control, devices, history, events, maintenance, manufacturing, users, api }` con `none|view|edit|admin`) y `Dashboards` (null = todos; lista de `dashboard_group_id`). Sin `mes_users.role_id` se usa el rol viejo: SuperAdmin/Admin → Administrador, Viewer/AccessManager → Visualizador, Andon → Andon. Todavía ninguna ruta revisa la matriz.
 
 ### Organizaciones de la compañía — `org_admin.js` (SuperAdmin, 2026-12-03)
 | Método | Ruta | Notas |
