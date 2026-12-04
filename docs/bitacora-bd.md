@@ -285,5 +285,12 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
   - `UPDATE mes_dashboards` 390 y 391: imagen a 6 columnas (`fit: contain`), mapa de planta a 3.
 - Para quitarlo: `DELETE FROM mes_dashboards WHERE dashboard_group_id = 32; DELETE FROM mes_dashboards_group WHERE dashboard_group_id = 32; DELETE FROM mes_assets WHERE asset_id = 2;`
 
+## 2026-12-04 — Widget SCADA de ejemplo en el tablero 32 (Planta Demo)
+
+- **LECTURA**: nombres de los sensores 286–299, último valor y rango de las últimas 300 lecturas de cada uno (para elegir mín./máx. y umbrales); `layout` y orden de los últimos widgets del tablero 32; `parameters` del widget 391 (forma de referencia).
+- **DATOS** (script `insert-scada.js` del asistente): `INSERT mes_dashboards` → **widget 393** "Proceso en vivo (SCADA)", tablero 32, `index` 31, `col_size` '12', color `#f59e0b`, `parameters = { widgetType: 'scada', showTitle: 'Y', scada: {…18 nodos, 3 tuberías…}, layout: { x: 0, y: 69, w: 12, h: 13 } }`. Sensores ligados: 286–298.
+- **DATOS**: `UPDATE mes_dashboards SET parameters = jsonb_set(parameters, '{layout,h}', '11') WHERE dashboard_id = 393` (sobraba alto).
+- Para quitarlo: `DELETE FROM mes_dashboards WHERE dashboard_id = 393;`
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-03. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
