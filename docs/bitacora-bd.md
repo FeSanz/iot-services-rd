@@ -261,6 +261,12 @@ SELECT max(date_time) FROM mes_sensor_data WHERE sensor_id = ANY($1::int[]);
 ```
 Más las consultas internas (solo SELECT) de `GET sensorData/:id`, `sensorsData`, `sensorsLatest`, `sensorsDataHM` y `POST dashboards/data`, llamadas para comparar respuestas. Resultado: respuestas idénticas; acceso denegado a sensores de otra organización.
 
+## 2026-12-04 — Widget 328 guardado por error y revertido (desde la app)
+Al probar las plantillas del widget de texto, un clic de prueba guardó el widget 328 ("Indicaciones del turno", tablero 30) con `parameters.textStyle = 'board'`. Se revirtió en seguida desde el editor (plantilla "Nota", que quita la clave). Mismo `PUT dashboards/:id` de la app (`UPDATE mes_dashboards SET name, color, border_flag, parameters ...`). Verificado:
+```sql
+SELECT dashboard_id, parameters->>'textStyle' AS text_style FROM mes_dashboards WHERE dashboard_id = 328; -- text_style = null
+```
+
 ---
 
 ## Pendiente en la BD
