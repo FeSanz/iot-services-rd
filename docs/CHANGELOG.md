@@ -8,6 +8,7 @@ Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos cla
 - El deploy de `main` (3dec2cf) falló al instalar: Render corre `yarn` sin `yarn.lock`, así que baja siempre lo más nuevo, y `@firebase/database-compat 2.1.8` (vía `firebase-admin`) ahora exige Node ≥ 24.12 (Render usaba 22.23).
 - `.node-version` = `24`: Render toma la última 24.x. Local ya corre en Node 24.
 - No lo causó ningún cambio de código ni de `package.json`. Sin SQL.
+- Segundo intento: `package.json` tenía `engines.node: "22.x"` (fijado para el asistente, que necesita al menos Node 22) y yarn rechazaba Node 24. Se cambió a `">=22"`: mantiene el mínimo y acepta 24.
 
 ## 2026-12-03 — App Android: simulador de planta
 
