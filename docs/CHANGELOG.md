@@ -3,6 +3,12 @@
 Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
 
 
+## 2026-12-04 — Tema general por usuario
+
+- **SQL: YA APLICADO en Render** (aditivo): `ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS preferences JSONB`. Al final de `assets/db/indices.sql`.
+- `PUT /preferences` (sesión): guarda `{ theme, mode: light|dark, dashboards: own|theme }` del usuario (solo claves y valores conocidos). `/login` devuelve `Preferences` (tolerante si falta la columna).
+- `services/iot/auth.js`.
+
 ## 2026-12-04 — Rol Master y plantillas editables
 
 - **SQL: YA APLICADO en Render** (datos): plantilla `master` (role_id 19, todas las áreas en admin) y asignada al usuario 1. Ver `docs/bitacora-bd.md`.

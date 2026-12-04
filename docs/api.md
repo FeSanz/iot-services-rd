@@ -11,6 +11,7 @@ Base: `/api`. Auth: `Authorization: Bearer <JWT>` (`middleware/authenticateToken
 | GET/POST | `/users` · PUT `/users/:user_id` · PUT `/users/:user_id/status` · DELETE `/users/:id` |
 | GET | `/force-logout/:userId` (revoca tokens en memoria) · `/userNumber` |
 | GET | `/permissions/me` → `{ RoleId, RoleKey, RoleName, Permissions, Dashboards }` (2026-12-04; el frontend lo pide al navegar, máx. 1/min) |
+| PUT | `/preferences` → guarda el tema del usuario `{ preferences: { theme, mode, dashboards } }`; `/login` lo devuelve en `Preferences` (2026-12-04) |
 
 `PUT /users/:user_id`: si `password` llega vacío (o igual al guardado) se conserva la actual (2026-12-03).
 

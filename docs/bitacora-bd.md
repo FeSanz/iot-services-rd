@@ -346,5 +346,10 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 - **DATOS**: `UPDATE mes_users SET role_id = 19 WHERE user_id = 1 AND email = …` (`role` sigue en SuperAdmin).
 - Deshacer: `UPDATE mes_users SET role_id = 1 WHERE user_id = 1; DELETE FROM mes_roles WHERE key = 'master' AND company_id IS NULL;`
 
+## 2026-12-04 — Tema general por usuario (`mes_users.preferences`)
+
+- **ESQUEMA** (aditivo): `ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS preferences JSONB` (también en `assets/db/indices.sql`).
+- **LECTURA**: `information_schema.columns` → `preferences` jsonb. Ningún usuario la tiene llena todavía.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
