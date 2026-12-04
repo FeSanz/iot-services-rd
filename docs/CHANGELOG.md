@@ -3,6 +3,13 @@
 Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
 
 
+## 2026-12-03 — Tableros: tema automático (claro/oscuro)
+
+- `appearance.theme` acepta `auto` (organización y tablero): el tablero sigue el modo claro/oscuro de la app.
+- `PUT /dashboardsGroup/:id/settings` acepta `styleDark`: mismas propiedades que `style`, para cuando la app está en modo oscuro (vacío = usa `style`). Los errores se reportan con prefijo `styleDark:`.
+- Aditivo: el frontend anterior ignora `styleDark` y trata `auto` como claro.
+- `services/iot/organization_dashboard_settings.js` (`sanitizeSettings`), `services/iot/dashboard_group_settings.js` (`sanitizeGroupSettings`). Sin SQL (va dentro del JSONB `settings`).
+
 ## 2026-12-03 — Render: Node 24 (`.node-version`)
 
 - El deploy de `main` (3dec2cf) falló al instalar: Render corre `yarn` sin `yarn.lock`, así que baja siempre lo más nuevo, y `@firebase/database-compat 2.1.8` (vía `firebase-admin`) ahora exige Node ≥ 24.12 (Render usaba 22.23).

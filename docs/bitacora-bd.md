@@ -10,6 +10,20 @@ Reglas: solo DDL aditivo sin confirmación; nada destructivo sin preguntar; cada
 
 ## 2026-12-03
 
+### DATOS — Tema claro/oscuro: tablero 30 y copia compacta (tablero 31)
+- Tablero 30: `UPDATE mes_dashboards_group SET settings = …` con `jsonb_set`:
+  - `styleDark` = el `style` oscuro anterior (entrada de abajo);
+  - `style` = colores claros del tema *Noche* (página `#eef3f9` → `#e3ebf5`, tarjetas `#ffffff` → `#f7faff`, texto `#0f172a`, borde 1 px `#0891b233`; mismo radio, fuente y título);
+  - `appearance.theme` = `auto`.
+  - Revertir: `style` = `styleDark`, quitar `styleDark` y poner `theme` = `dark`.
+- Tablero 31 "Monitoreo de planta (compacto)", org 15 (script temporal `copy30.js`, en una transacción):
+  - `INSERT INTO mes_dashboards_group (…, settings)` copiando nombre/organización/creador del 30; `index` = máximo + 1.
+  - `settings`: tema *Limpio* (sin bordes; claro `#f3f5f9`/`#ffffff`, oscuro `#111318`/`#1b1e26`), `theme auto`, `headerStyle none`, `cardRadius 14`, `view.density compact`.
+  - 21 `INSERT INTO mes_dashboards` (337–357) copiando los widgets 316–336 con `parameters.layout` más pequeño (fichas de 2 columnas, 6 por fila; alto total 29 filas, antes 40) y `parameters.dashboard_id` = id nuevo.
+  - Después, `UPDATE` de `layout.y/h` en 15 widgets: los separadores con 1 fila se iban al final (mínimo 2).
+  - Para quitarlo: `DELETE FROM mes_dashboards WHERE dashboard_group_id = 31`, luego el grupo 31.
+- Los valores también los acepta el backend: `appearance.theme = 'auto'` y `settings.styleDark` (validado igual que `style`). Sin cambios de esquema.
+
 ### DATOS — Tablero 30: estilo propio sin toolbar de color
 - `UPDATE mes_dashboards_group SET settings = … WHERE dashboard_group_id = 30`. Antes: `{"view":{},"style":{},"appearance":{}}`.
 - `appearance`: `theme dark`, `headerStyle none` (sin barra de color), `titleAlign left`, `cardRadius 18`.

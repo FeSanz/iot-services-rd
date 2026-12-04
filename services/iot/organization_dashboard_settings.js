@@ -22,7 +22,8 @@ const HEX = /^#[0-9a-fA-F]{3,8}$/;
 function sanitizeSettings(input) {
     const s = input && typeof input === 'object' ? input : {};
     const out = {};
-    if (s.theme === 'light' || s.theme === 'dark') out.theme = s.theme;
+    // 'auto' (2026-12-03): según el modo claro/oscuro de la app.
+    if (s.theme === 'light' || s.theme === 'dark' || s.theme === 'auto') out.theme = s.theme;
     if (typeof s.dashboardBg === 'string' && (s.dashboardBg === '' || HEX.test(s.dashboardBg))) out.dashboardBg = s.dashboardBg;
     if (typeof s.widgetBg === 'string' && (s.widgetBg === '' || HEX.test(s.widgetBg))) out.widgetBg = s.widgetBg;
     const r = Number(s.cardRadius);

@@ -7,6 +7,8 @@
  *    título); lo que se defina aquí reemplaza al valor de la organización solo en este tablero.
  *  - style: propiedades de estilo validadas (style_sanitizer.js) que heredan todos los widgets del
  *    tablero; cada widget puede sobrescribirlas en parameters.style.
+ *  - styleDark: mismas propiedades que style, para cuando la app está en modo oscuro (vacío = usa style).
+ *    Con appearance.theme = 'auto' el tablero cambia de claro a oscuro con la app (2026-12-03).
  *  - view: { density: 'compact'|'normal'|'comfortable', refreshSec: 0|30|60|300|900, fit: 'screen'|'fixed' } (Fase 6b).
  *
  * Guardado en mes_dashboards_group.settings (JSONB, aplicada 2026-12-03). Si la columna no existe:
@@ -44,7 +46,12 @@ function sanitizeView(input) {
 function sanitizeGroupSettings(input) {
     const s = input && typeof input === 'object' ? input : {};
     const { style, errors } = sanitizeStyle(s.style, 'dashboard');
-    return { settings: { appearance: sanitizeSettings(s.appearance), style, view: sanitizeView(s.view) }, errors };
+    // styleDark (2026-12-03): colores para cuando la app está en modo oscuro; vacío = usa style.
+    const dark = sanitizeStyle(s.styleDark, 'dashboard');
+    return {
+        settings: { appearance: sanitizeSettings(s.appearance), style, styleDark: dark.style, view: sanitizeView(s.view) },
+        errors: [...errors, ...dark.errors.map(e => 'styleDark: ' + e)],
+    };
 }
 
 /** Organización del tablero si el usuario tiene acceso; null si no existe; false si no tiene acceso. */
@@ -74,7 +81,7 @@ router.get('/dashboardsGroup/:id/settings', authenticateToken, async (req, res) 
         const r = await pool.query('SELECT settings FROM mes_dashboards_group WHERE dashboard_group_id = $1', [g.groupId]);
         res.json({ errorsExistFlag: false, available: true, settings: sanitizeGroupSettings(r.rows[0]?.settings).settings });
     } catch (error) {
-        if (error.code === UNDEFINED_COLUMN) return res.json({ errorsExistFlag: false, available: false, settings: { appearance: {}, style: {}, view: {} } });
+        if (error.code === UNDEFINED_COLUMN) return res.json({ errorsExistFlag: false, available: false, settings: { appearance: {}, style: {}, styleDark: {}, view: {} } });
         console.error('Error al consultar ajustes del tablero:', error);
         res.status(500).json({ errorsExistFlag: true, message: 'Error al consultar ajustes' });
     }
