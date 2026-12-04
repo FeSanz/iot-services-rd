@@ -137,3 +137,6 @@ dist
 
 # foto de esquema generada por scripts/db/schema-snapshot.js
 schema-snapshot.json
+
+# Simulador de planta: tokens locales
+scripts/simulador.local.json
