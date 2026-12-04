@@ -3,6 +3,11 @@
 Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
 
 
+## 2026-12-04 — Estilo de tablero: fondo con manchas difuminadas
+
+- `style_sanitizer.js`: nuevas propiedades solo de tablero `pagePattern` (`none` | `blobs`), `pageAccent` y `pageAccent2` (colores). Las usan las plantillas Aurora, Atardecer, Océano y Bosque del frontend.
+- Aditivo: el frontend anterior las ignora. Misma lista que `mes/src/app/widgets/widget-style.ts`. Sin SQL.
+
 ## 2026-12-03 — Tableros: tema automático (claro/oscuro)
 
 - `appearance.theme` acepta `auto` (organización y tablero): el tablero sigue el modo claro/oscuro de la app.
