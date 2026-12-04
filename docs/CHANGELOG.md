@@ -3,6 +3,15 @@
 Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
 
 
+## 2026-12-03 — Simulador de planta
+
+- `scripts/simulador-planta.js`: manda lecturas cada 10 s a `POST /api/sensorsData`, como lo haría un ESP32. Es Node 18+ sin dependencias, así que corre en PC o en Android con Termux.
+- Simula dos equipos:
+  - Envasadora: motor, velocidad, piezas, temperatura de sellado, vibración, potencia y paros con alarma.
+  - Servicios: compresor con histéresis 6.0–7.5 bar, tanque de agua con bomba (20–90 %), flujo, temperatura y humedad ambiente.
+- Configuración en `scripts/simulador.local.json` (ignorado por git; contiene los tokens) o con `SIM_URL`, `SIM_INTERVAL`, `SIM_ENVASADORA_TOKEN` y `SIM_SERVICIOS_TOKEN`. `--once` manda una sola lectura.
+- Datos de prueba creados en la BD (organización 15 "Planta Demo", tablero 30): ver [bitácora](bitacora-bd.md). No requiere SQL.
+
 ## 2026-12-03 — Último valor de sensores mucho más rápido
 
 - `sensor_queries.getLatest` (lote `POST dashboards/data`, kind `latest`) y `GET sensorsLatest`: la consulta `DISTINCT ON` recorría **todo el historial** de cada sensor; ahora `LATERAL … LIMIT 1` lee solo la última fila con `idx_sensor_data_sensor_time`.

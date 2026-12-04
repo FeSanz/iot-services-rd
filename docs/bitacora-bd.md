@@ -10,6 +10,24 @@ Reglas: solo DDL aditivo sin confirmación; nada destructivo sin preguntar; cada
 
 ## 2026-12-03
 
+### DATOS — Planta Demo (organización de prueba) y tablero de referencia
+Scripts temporales `seed_org.js`, `seed_dash.js` y `q.js` (scratchpad), cada uno en una transacción:
+- `INSERT INTO mes_organizations (company_id 1, code 'DEMO', name 'Planta Demo (prueba)', location 'Simulador', work_method 'PROCESOS')` → organización **15**.
+- `INSERT INTO mes_users_org (user_id 1, organization_id 15)`.
+- `INSERT INTO mes_machines` (token = `crypto.randomUUID()`, `is_active 'Y'`):
+  - **142** `L1-ENV` "Línea 1 · Envasadora";
+  - **143** `SRV-CM` "Servicios · Cuarto de máquinas".
+- `INSERT INTO mes_sensors`:
+  - 286–292 en la máquina 142: `motor, speed, pzs, temp, vib, power, alarm`;
+  - 293–299 en la máquina 143: `comp, pres, level, pump, flow, tamb, hum`.
+- `INSERT INTO mes_dashboards_group` → tablero **30** "Monitoreo de planta" (org 15).
+- `INSERT INTO mes_dashboards` → 21 widgets con `parameters.layout` (ids 316–336). `UPDATE` para:
+  - poner `dashboard_id` en `parameters`;
+  - color de encabezado `#1e3a5f`;
+  - separadores con `h = 2` (el mínimo del tablero) y las filas de abajo recorridas.
+- Lecturas: `scripts/simulador-planta.js` manda datos a `POST /api/sensorsData` en Render cada 10 s (14 filas en `mes_sensor_data` por envío, unas 120 mil al día mientras corra).
+- Para quitarlo todo: borrar los widgets del tablero 30, el tablero, `mes_sensor_data` de los sensores 286–299, los sensores, las máquinas 142–143, el vínculo en `mes_users_org` y la organización 15 (pedir confirmación antes).
+
 ### LECTURA — lentitud del último valor (On/Off)
 Script temporal `latest_plan.js` (scratchpad), solo SELECT y `EXPLAIN (ANALYZE, BUFFERS)`:
 ```sql
