@@ -292,5 +292,11 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 - **DATOS**: `UPDATE mes_dashboards SET parameters = jsonb_set(parameters, '{layout,h}', '11') WHERE dashboard_id = 393` (sobraba alto).
 - Para quitarlo: `DELETE FROM mes_dashboards WHERE dashboard_id = 393;`
 
+## 2026-12-04 — Pruebas de redimensionar y de Duplicar a otro tablero (desde la app)
+
+- **DATOS** (app, modo Organizar del tablero 32): al probar el redimensionado, el widget 393 se guardó con `layout.h` 17, 19, 4 y 32 (mismo `PUT dashboards/...` de la app). Se restauró el tamaño que había dejado el usuario: `UPDATE mes_dashboards SET parameters = jsonb_set(parameters, '{layout}', '{"x":0,"y":68,"w":4,"h":16}') WHERE dashboard_id = 393`.
+- **DATOS** (app, *Duplicar → En otro tablero → Copiar*): `POST dashboardsGroup/31/import` creó el widget 394 (copia del 393) en el tablero 31. Verificado con `SELECT … FROM mes_dashboards WHERE dashboard_group_id = 31 AND parameters->>'widgetType' = 'scada'` y borrado después: `DELETE FROM mes_dashboards WHERE dashboard_id = 394 AND dashboard_group_id = 31`.
+- **LECTURA**: tableros de la organización 15 con su número de widgets.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-03. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
