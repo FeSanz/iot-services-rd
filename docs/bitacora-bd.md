@@ -326,6 +326,13 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 
 - **LECTURA**: `node scripts/db/migrate-user-roles.js` (sin `--apply`): `mes_roles` de sistema y 18 usuarios con `role_id` NULL → 13 a Administrador (1), 4 a Andon (5), 1 a Visualizador (4); ninguno cambia de permisos. No se escribió nada.
 
-## Pendiente en la BD
-- **Roles fase 4**: `node scripts/db/migrate-user-roles.js --apply` (plantilla Andon al día + `role_id` a 18 usuarios). Sin aplicar todavía.
+## 2026-12-04 — Roles fase 4: migración de usuarios aplicada
+
+- **DATOS**: `node scripts/db/migrate-user-roles.js --apply`:
+  - upsert de las 6 plantillas (`ON CONFLICT (key) WHERE company_id IS NULL DO UPDATE`); cambia solo Andon (role_id 5): descripción «Alertas, mantenimiento, dispositivos e histórico» y permisos `devices: edit, history: admin, events: edit, maintenance: edit`;
+  - `UPDATE mes_users SET role_id = … WHERE user_id = … AND role_id IS NULL` a 18 usuarios: SuperAdmin 6 y Admin 7 → 1 Administrador, Andon 4 → 5 Andon, Viewer 1 → 4 Visualizador. `mes_users.role` no cambia.
+- **LECTURA**: conteo por `role` y rol nuevo, y `accessForUser` de los usuarios 1, 3, 9 y 17: misma matriz que su rol viejo, sin límite de tableros.
+- Deshacer: `UPDATE mes_users SET role_id = NULL WHERE role_id IN (1, 4, 5);`
+
+
 Nada pendiente al 2026-12-03. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
