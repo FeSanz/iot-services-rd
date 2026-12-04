@@ -167,6 +167,8 @@ Ambos: JWT + pertenecer a la organización del tablero; 404 si no existe, 403 si
 
 > 2026-12-04: `style`/`styleDark` del tablero aceptan `pagePattern` (`none` | `blobs`), `pageAccent` y `pageAccent2` (fondo con manchas difuminadas).
 > 2026-12-03: `settings` también acepta `styleDark` (mismas claves que `style`; se usa con la app en modo oscuro, vacío = `style`) y `appearance.theme = 'auto'` (también en `/organizations/:id/dashboard-settings`).
+> 2026-12-04: `settings.icon` (ionicon, p. ej. `flash-outline`) identifica el tablero en el menú; si el PUT no trae `icon` se conserva el guardado. `byOrganizations` incluye `icon` en cada grupo.
+
 > 2026-12-03: `settings` de `/dashboardsGroup/:id/settings` acepta también `view: { density, refreshSec, fit }` (valores en `sanitizeView`; `fit`: `screen` | `fixed`). Desde la misma fecha también `zoom` (50–150, múltiplo de 5; 100 = por defecto, no se guarda).
 
 ## Secciones de tablero (`dashboard_sections.js`) — Fase 4

@@ -3,6 +3,12 @@
 Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
 
 
+## 2026-12-04 — Icono del tablero
+
+- `settings.icon` en `/dashboardsGroup/:id/settings`: nombre tipo ionicon (`pulse-outline`; `sanitizeIcon`, máx. 40). Un PUT **sin** la clave `icon` conserva el guardado (Configuración del tablero no la manda); `icon: ''` lo quita.
+- `GET /dashboardsGroup/byOrganizations` devuelve `icon` (`settings->>'icon'`) para el menú.
+- Sin cambios de esquema (usa la columna `settings`). Datos: tablero 32 "Catálogo de widgets" (ver bitácora).
+
 ## 2026-12-04 — Estilo de tablero: fondo con manchas difuminadas
 
 - `style_sanitizer.js`: nuevas propiedades solo de tablero `pagePattern` (`none` | `blobs`), `pageAccent` y `pageAccent2` (colores). Las usan las plantillas Aurora, Atardecer, Océano y Bosque del frontend.

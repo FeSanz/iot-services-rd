@@ -29,6 +29,7 @@ router.get('/dashboardsGroup/byOrganizations', authenticateToken, async (req, re
               g.created_date,
               g.organization_id,
               g.index,
+              g.settings->>'icon' AS icon,
               o.name AS organization_name
             FROM mes_dashboards_group g
             INNER JOIN mes_organizations o ON g.organization_id = o.organization_id

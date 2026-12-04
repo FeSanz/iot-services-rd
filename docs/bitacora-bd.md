@@ -269,5 +269,21 @@ SELECT dashboard_id, parameters->>'textStyle' AS text_style FROM mes_dashboards 
 
 ---
 
+## 2026-12-04 — Tablero "Catálogo de widgets" (Planta Demo) e icono de tableros
+
+Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (Planta Demo), `created_by` 1.
+
+- **LECTURA**: widgets del tablero 30 (parámetros y sensores de base), tipos usados en la org 15, sensores de las máquinas 142 y 143, columnas de `mes_assets`, `settings` del tablero 30.
+- **LECTURA**: prueba del SQL nuevo del icono sin escribir: `SELECT settings->>'icon', '{"view":{}}'::jsonb || CASE WHEN true AND settings ? 'icon' THEN jsonb_build_object('icon', settings->'icon') ELSE '{}'::jsonb END FROM mes_dashboards_group WHERE dashboard_group_id IN (26,30)`.
+- **DATOS** (una transacción, script `insert-catalogo.js` del asistente):
+  - `INSERT mes_assets` → asset 2, `plano-planta.png` (PNG 1200×720 generado, 36 KB), key `SWbB51f_NOp6-7tCuNYVrA`.
+  - `INSERT mes_dashboards_group` → **tablero 32** "Catálogo de widgets", index 2, `settings` = estilo propio *carbono y ámbar* (`style` claro, `styleDark` oscuro, `appearance: { theme: 'auto', headerStyle: 'none' }`) e `icon: 'layers-outline'`.
+  - `INSERT mes_dashboards` × 32 (ids 361–392): los 25 tipos de widget, con sensores reales (286–299) y `parameters.layout` en 6 secciones (separadores pill / tab / band / fade / title).
+- **DATOS** (ajustes tras verlo en la app):
+  - `UPDATE mes_dashboards` 365 (Número): `size` 50px, un solo sensor (Potencia) y nombre "Potencia".
+  - `UPDATE mes_dashboards` 372 (mapa de calor clásico): `rules` Baja / Normal / Alta para la presión.
+  - `UPDATE mes_dashboards` 390 y 391: imagen a 6 columnas (`fit: contain`), mapa de planta a 3.
+- Para quitarlo: `DELETE FROM mes_dashboards WHERE dashboard_group_id = 32; DELETE FROM mes_dashboards_group WHERE dashboard_group_id = 32; DELETE FROM mes_assets WHERE asset_id = 2;`
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-03. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
