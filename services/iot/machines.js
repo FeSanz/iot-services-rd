@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const authenticateToken = require('../../middleware/authenticateToken');
+const { requirePermission } = require('../../middleware/permissions');
 const pool = require('../../database/pool');
 
 //obtener las máquinas por usuario
@@ -452,7 +453,7 @@ router.get('/machine/:machId', authenticateToken, async (req, res) => {
     }
 });
 //agregar nueva máquina
-router.post('/machines', authenticateToken, async (req, res) => {
+router.post('/machines', authenticateToken, requirePermission('devices', 'edit'), async (req, res) => {
     const { organization_id, code, name, token, machine_class } = req.body;
     try {
         const result = await pool.query(
@@ -475,7 +476,7 @@ router.post('/machines', authenticateToken, async (req, res) => {
     }
 });
 //actualizar máquina
-router.put('/machines/:id', authenticateToken, async (req, res) => {
+router.put('/machines/:id', authenticateToken, requirePermission('devices', 'edit'), async (req, res) => {
     const machineId = req.params.id;
     const { machine_name, machine_code, sensors } = req.body;
 
@@ -533,7 +534,7 @@ router.put('/machines/:id', authenticateToken, async (req, res) => {
     }
 });
 // Actualizar solo el estado de la máquina
-router.put('/updateMachineStatus/:id', authenticateToken, async (req, res) => {
+router.put('/updateMachineStatus/:id', authenticateToken, requirePermission('devices', 'edit'), async (req, res) => {
     const machineId = req.params.id;
     const { is_active } = req.body;
 
@@ -574,7 +575,7 @@ router.put('/updateMachineStatus/:id', authenticateToken, async (req, res) => {
     }
 });
 //Eliminar máquina
-router.delete('/machines/:id', authenticateToken, async (req, res) => {
+router.delete('/machines/:id', authenticateToken, requirePermission('devices', 'admin'), async (req, res) => {
     const machineId = req.params.id; // Cambié el nombre de la variable
     const client = await pool.connect();
 

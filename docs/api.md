@@ -16,7 +16,20 @@ Base: `/api`. Auth: `Authorization: Bearer <JWT>` (`middleware/authenticateToken
 
 Permisos (2026-12-03): `GET /users` → Admin, SuperAdmin, AccessManager (solo su compañía; `password` siempre `''`). `POST/PUT/DELETE /users*` → Admin, SuperAdmin (solo SuperAdmin asigna/edita SuperAdmin; no a sí mismo: rol, desactivar, eliminar). `GET /force-logout/:id` → Admin/SuperAdmin. `POST /getToken` → solo sin SuperAdmin (configuración inicial). `POST /companies` → configuración inicial o SuperAdmin. Login: 429 tras 8 intentos fallidos (15 min).
 
-**Roles por área (fase 1, 2026-12-04, `services/iot/permissions.js`)**: `/login` agrega `RoleId`, `RoleName`, `Permissions` (`{ dashboards, control, devices, history, events, maintenance, manufacturing, users, api }` con `none|view|edit|admin`) y `Dashboards` (null = todos; lista de `dashboard_group_id`). Sin `mes_users.role_id` se usa el rol viejo: SuperAdmin/Admin → Administrador, Viewer/AccessManager → Visualizador, Andon → Andon. Todavía ninguna ruta revisa la matriz.
+**Roles por área (fase 1, 2026-12-04, `services/iot/permissions.js`)**: `/login` agrega `RoleId`, `RoleName`, `Permissions` (`{ dashboards, control, devices, history, events, maintenance, manufacturing, users, api }` con `none|view|edit|admin`) y `Dashboards` (null = todos; lista de `dashboard_group_id`). Sin `mes_users.role_id` se usa el rol viejo: SuperAdmin/Admin → Administrador, Viewer/AccessManager → Visualizador, Andon → Andon. Desde la fase 2 las rutas de abajo revisan la matriz.
+
+**Permisos por ruta (fase 2, 2026-12-04, `middleware/permissions.js`)**: 403 sin el nivel.
+
+| Rutas | Nivel |
+|---|---|
+| `GET /dashboards/group/:groupId`, `GET /dashboardsGroup/:id/settings`, `GET` secciones y migración | `dashboards:view` + alcance |
+| `POST/PUT /dashboards*`, `POST/PUT /dashboardsGroup*`, layout, secciones, duplicar/importar, `PUT …/settings` | `dashboards:edit` (+ alcance si lleva tablero) |
+| `DELETE /dashboardsGroup/:id`, migrar/restaurar, `PUT` estilo de la organización | `dashboards:admin` |
+| `POST/PUT /machines*`, `POST/PUT /sensors*` | `devices:edit` |
+| `DELETE /machines/:id`, `DELETE /sensors/:id` | `devices:admin` |
+| `POST /control/command` | `control:edit`, o `control:view` + «Permitir a operadores» (sin rol nuevo: como antes) |
+
+Las listas de tableros (`byOrganizations`, `company/:id`) solo traen los del alcance.
 
 ### Organizaciones de la compañía — `org_admin.js` (SuperAdmin, 2026-12-03)
 | Método | Ruta | Notas |

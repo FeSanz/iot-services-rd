@@ -17,6 +17,7 @@
 const express = require('express');
 const router = express.Router();
 const authenticateToken = require('../../middleware/authenticateToken');
+const { requirePermission, requireDashboardScope } = require('../../middleware/permissions');
 const pool = require('../../database/pool');
 const { normalizeItem } = require('./dashboard_layout');
 
@@ -50,7 +51,7 @@ function fail(res, error, what) {
     res.status(500).json({ errorsExistFlag: true, message: `Error al ${what}` });
 }
 
-router.get('/dashboardsGroup/:id/migration', authenticateToken, async (req, res) => {
+router.get('/dashboardsGroup/:id/migration', authenticateToken, requirePermission('dashboards', 'view'), requireDashboardScope('id'), async (req, res) => {
     try {
         const g = await guard(req, res, pool); if (!g) return;
         const b = await pool.query(
@@ -63,7 +64,7 @@ router.get('/dashboardsGroup/:id/migration', authenticateToken, async (req, res)
     }
 });
 
-router.post('/dashboardsGroup/:id/migrate', authenticateToken, async (req, res) => {
+router.post('/dashboardsGroup/:id/migrate', authenticateToken, requirePermission('dashboards', 'admin'), requireDashboardScope('id'), async (req, res) => {
     const raw = req.body?.items;
     if (!Array.isArray(raw)) return res.status(400).json({ errorsExistFlag: true, message: 'Debe enviar items' });
     if (raw.length > MAX_ITEMS) return res.status(400).json({ errorsExistFlag: true, message: `Máximo ${MAX_ITEMS} items` });
@@ -100,7 +101,7 @@ router.post('/dashboardsGroup/:id/migrate', authenticateToken, async (req, res) 
     } finally { client.release(); }
 });
 
-router.post('/dashboardsGroup/:id/backups/:backupId/restore', authenticateToken, async (req, res) => {
+router.post('/dashboardsGroup/:id/backups/:backupId/restore', authenticateToken, requirePermission('dashboards', 'admin'), requireDashboardScope('id'), async (req, res) => {
     const backupId = toId(req.params.backupId);
     if (backupId === null) return res.status(400).json({ errorsExistFlag: true, message: 'Respaldo inválido' });
     const client = await pool.connect();

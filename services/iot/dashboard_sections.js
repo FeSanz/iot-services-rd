@@ -16,6 +16,7 @@
 const express = require('express');
 const router = express.Router();
 const authenticateToken = require('../../middleware/authenticateToken');
+const { requirePermission } = require('../../middleware/permissions');
 const pool = require('../../database/pool');
 
 const UNDEFINED_TABLE = '42P01';
@@ -88,7 +89,7 @@ function fail(res, error, what) {
     res.status(500).json({ errorsExistFlag: true, message: `Error al ${what}` });
 }
 
-router.get('/dashboards/sections', authenticateToken, async (req, res) => {
+router.get('/dashboards/sections', authenticateToken, requirePermission('dashboards', 'view'), async (req, res) => {
     const groupId = toId(req.query.dashboard_group_id);
     try {
         if (!(await checkGroup(res, pool, groupId, userOf(req)))) return;
@@ -100,7 +101,7 @@ router.get('/dashboards/sections', authenticateToken, async (req, res) => {
     }
 });
 
-router.post('/dashboards/sections', authenticateToken, async (req, res) => {
+router.post('/dashboards/sections', authenticateToken, requirePermission('dashboards', 'edit'), async (req, res) => {
     const groupId = toId(req.body?.dashboard_group_id);
     try {
         if (!(await checkGroup(res, pool, groupId, userOf(req)))) return;
@@ -114,7 +115,7 @@ router.post('/dashboards/sections', authenticateToken, async (req, res) => {
     } catch (error) { fail(res, error, 'crear la sección'); }
 });
 
-router.put('/dashboards/sections/order', authenticateToken, async (req, res) => {
+router.put('/dashboards/sections/order', authenticateToken, requirePermission('dashboards', 'edit'), async (req, res) => {
     const groupId = toId(req.body?.dashboard_group_id);
     const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(toId) : null;
     if (!ids || !ids.length || ids.some(i => i === null)) return res.status(400).json({ errorsExistFlag: true, message: 'Debe enviar ids' });
@@ -135,7 +136,7 @@ router.put('/dashboards/sections/order', authenticateToken, async (req, res) => 
     } finally { client.release(); }
 });
 
-router.put('/dashboards/sections/assign', authenticateToken, async (req, res) => {
+router.put('/dashboards/sections/assign', authenticateToken, requirePermission('dashboards', 'edit'), async (req, res) => {
     const groupId = toId(req.body?.dashboard_group_id);
     const widgetId = toId(req.body?.dashboard_id);
     const raw = req.body?.section_id;
@@ -162,7 +163,7 @@ router.put('/dashboards/sections/assign', authenticateToken, async (req, res) =>
     } catch (error) { fail(res, error, 'mover el widget'); }
 });
 
-router.put('/dashboards/sections/:id', authenticateToken, async (req, res) => {
+router.put('/dashboards/sections/:id', authenticateToken, requirePermission('dashboards', 'edit'), async (req, res) => {
     try {
         const s = await sectionFor(res, pool, toId(req.params.id), userOf(req)); if (!s) return;
         const b = req.body || {};
@@ -176,7 +177,7 @@ router.put('/dashboards/sections/:id', authenticateToken, async (req, res) => {
     } catch (error) { fail(res, error, 'actualizar la sección'); }
 });
 
-router.delete('/dashboards/sections/:id', authenticateToken, async (req, res) => {
+router.delete('/dashboards/sections/:id', authenticateToken, requirePermission('dashboards', 'edit'), async (req, res) => {
     const client = await pool.connect();
     try {
         const s = await sectionFor(res, client, toId(req.params.id), userOf(req)); if (!s) return;

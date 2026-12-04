@@ -18,6 +18,8 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../../database/pool');
 const authenticateToken = require('../../middleware/authenticateToken');
+const { loadAccess } = require('../../middleware/permissions');
+const { can } = require('./permissions');
 const { getBroker } = require('./mqtt_broker');
 const { publishMessage, getMQTTStatus } = require('../mqtt/mqtt_client');
 
@@ -50,7 +52,11 @@ function allowedValue(type, p, value) {
     return false;
 }
 
-function canOperate(role, p) {
+function canOperate(role, p, access) {
+    // Rol nuevo (role_id): Control "Editar" opera siempre; "Ver" solo si el widget permite a operadores. 2026-12-04.
+    if (access && access.roleId) {
+        return can(access.permissions, 'control', 'edit') || (can(access.permissions, 'control', 'view') && p.operators === 'Y');
+    }
     if (ADMIN_ROLES.includes(role)) return true;
     return OPERATOR_ROLES.includes(role) && p.operators === 'Y';
 }
@@ -81,7 +87,7 @@ router.post('/control/command', authenticateToken, async (req, res) => {
         const p = w.parameters || {};
         const type = p.widgetType;
         if (!CONTROL_TYPES.includes(type)) return res.status(400).json({ errorsExistFlag: true, message: 'El widget no es de control' });
-        if (!canOperate(req.user.role, p)) return res.status(403).json({ errorsExistFlag: true, message: 'No tienes permiso para operar este control' });
+        if (!canOperate(req.user.role, p, await loadAccess(req))) return res.status(403).json({ errorsExistFlag: true, message: 'No tienes permiso para operar este control' });
         if (!allowedValue(type, p, req.body.value)) return res.status(400).json({ errorsExistFlag: true, message: 'Valor no permitido por el widget' });
         if (!w.sensor_var) return res.status(400).json({ errorsExistFlag: true, message: 'El sensor no tiene variable (VAR)' });
 

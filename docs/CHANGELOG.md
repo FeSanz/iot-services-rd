@@ -3,6 +3,16 @@
 Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
 
 
+## 2026-12-04 — Roles y permisos por área, fase 2 (rutas)
+
+- **Sin SQL.**
+- `middleware/permissions.js`: `requirePermission(area, nivel)` (403 «No tienes permiso para esta acción») y `requireDashboardScope(param)` (403 «Sin acceso a este tablero»), después de `authenticateToken`. Caché de 30 s por usuario.
+- Tableros: ver = `dashboards:view` (+ alcance); crear/editar widgets, tableros, secciones, distribución y estilo = `edit`; borrar tablero, migrar/restaurar y estilo de la organización = `admin`. `byOrganizations` y `company/:id` devuelven solo los tableros del alcance (vacío sin `dashboards:view`).
+- Máquinas y sensores: crear/editar = `devices:edit`; borrar = `devices:admin`.
+- `/control/command`: con rol nuevo, Control en Editar opera siempre y en Ver solo con «Permitir a operadores»; sin rol nuevo, igual que antes.
+- Matriz del rol viejo (`LEGACY_MATRIX`) igual al menú de hoy: Viewer = tableros y control (ver); Andon = dispositivos, histórico, eventos y mantenimiento (editar); AccessManager = Viewer + usuarios (ver). Admin/SuperAdmin todo.
+- Probado en local con tokens de prueba: Andon recibe 403 en tableros, Viewer 403 al borrar tablero o máquina, SuperAdmin pasa.
+
 ## 2026-12-04 — Roles y permisos por área, fase 1
 
 - **SQL: YA APLICADO en Render** (aditivo; `node scripts/db/apply-roles.js`, idempotente): tabla `mes_roles` (matriz `permissions` JSONB, alcance `dashboards INTEGER[]`, `company_id` NULL = plantilla) y columnas `mes_users.role_id` y `mes_users.dashboards`. Bloque en `assets/db/indices.sql`.

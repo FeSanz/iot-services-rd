@@ -31,13 +31,20 @@ const TEMPLATES = [
     },
 ];
 
-/** Rol viejo → plantilla (lo que ya podían hacer). */
+/** Rol viejo → plantilla de nombre y matriz que reproduce lo que ya podía hacer (menú y pantallas de hoy). */
 const LEGACY = {
     SuperAdmin: 'administrador',
     Admin: 'administrador',
     Viewer: 'visualizador',
     Andon: 'andon',
     AccessManager: 'visualizador',
+};
+const LEGACY_MATRIX = {
+    SuperAdmin: all('admin'),
+    Admin: all('admin'),
+    Viewer: only({ dashboards: 'view', control: 'view' }),
+    Andon: only({ devices: 'edit', history: 'edit', events: 'edit', maintenance: 'edit' }),
+    AccessManager: only({ dashboards: 'view', control: 'view', users: 'view' }),
 };
 
 const template = (key) => TEMPLATES.find(t => t.key === key) || null;
@@ -76,7 +83,7 @@ function legacyAccess(role, userScope) {
     const t = template(LEGACY[role]) || template('visualizador');
     return {
         roleId: null, roleKey: t.key, roleName: t.name, legacyRole: role || null,
-        permissions: normalizePermissions(t.permissions), dashboards: normalizeScope(userScope),
+        permissions: normalizePermissions(LEGACY_MATRIX[role] || LEGACY_MATRIX.Viewer), dashboards: normalizeScope(userScope),
     };
 }
 
@@ -107,6 +114,6 @@ async function accessForUser(userId, legacyRole) {
 }
 
 module.exports = {
-    LEVELS, AREAS, TEMPLATES, LEGACY,
+    LEVELS, AREAS, TEMPLATES, LEGACY, LEGACY_MATRIX,
     normalizePermissions, normalizeScope, intersectScope, can, legacyAccess, accessForUser,
 };

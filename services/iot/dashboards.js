@@ -1,10 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const authenticateToken = require('../../middleware/authenticateToken');
+const { requirePermission, requireDashboardScope } = require('../../middleware/permissions');
 const pool = require('../../database/pool');
 
 //Consultar dashboards
-router.get('/dashboards/group/:groupId', authenticateToken, async (req, res) => {
+router.get('/dashboards/group/:groupId', authenticateToken, requirePermission('dashboards', 'view'), requireDashboardScope('groupId'), async (req, res) => {
     const { groupId } = req.params;
     const { user_id } = req.query;
 
@@ -89,7 +90,7 @@ router.get('/dashboards/group/:groupId', authenticateToken, async (req, res) => 
 });
 
 //Agregar nuevo widget
-router.post('/dashboards', authenticateToken, async (req, res) => {
+router.post('/dashboards', authenticateToken, requirePermission('dashboards', 'edit'), requireDashboardScope('dashboard_group_id'), async (req, res) => {
     const { dashboard_group_id, name, color, border_flag, parameters, created_by, updated_by, index, dateRange } = req.body;
     try {
         const result = await pool.query(
@@ -111,7 +112,7 @@ router.post('/dashboards', authenticateToken, async (req, res) => {
     }
 });
 // Duplicar un dashboard existente
-router.post('/dashboardsDuplicate/:id', authenticateToken, async (req, res) => {
+router.post('/dashboardsDuplicate/:id', authenticateToken, requirePermission('dashboards', 'edit'), async (req, res) => {
     const { id } = req.params;
     const { created_by, updated_by } = req.body; // Asumimos que envías quién realiza la copia
 
@@ -165,7 +166,7 @@ router.post('/dashboardsDuplicate/:id', authenticateToken, async (req, res) => {
     }
 });
 //Eliminar dashboards
-router.delete('/dashboards/:id', authenticateToken, async (req, res) => {
+router.delete('/dashboards/:id', authenticateToken, requirePermission('dashboards', 'edit'), async (req, res) => {
     const dashboardId = req.params.id;
 
     try {
@@ -190,7 +191,7 @@ router.delete('/dashboards/:id', authenticateToken, async (req, res) => {
 });
 
 // Actualiza el tamaño (colSize) de todos los tableros
-router.put('/dashboards/size', authenticateToken, async (req, res) => {
+router.put('/dashboards/size', authenticateToken, requirePermission('dashboards', 'edit'), async (req, res) => {
     const { dashboard_id, colSize } = req.body;
 
     if (!dashboard_id || typeof colSize !== 'number') {
@@ -222,7 +223,7 @@ router.put('/dashboards/size', authenticateToken, async (req, res) => {
 });
 
 //actualiza las posiciones de todos los tableros
-router.put('/dashboards/order', authenticateToken, async (req, res) => {
+router.put('/dashboards/order', authenticateToken, requirePermission('dashboards', 'edit'), async (req, res) => {
     const { items } = req.body;
 
 
@@ -255,7 +256,7 @@ router.put('/dashboards/order', authenticateToken, async (req, res) => {
 });
 
 //update dateRange
-router.put('/dashboards/dateRange', authenticateToken, async (req, res) => {
+router.put('/dashboards/dateRange', authenticateToken, requirePermission('dashboards', 'view'), async (req, res) => {
     const { dashboard_id, dateRange } = req.body;
 
     if (!dateRange) {
@@ -292,7 +293,7 @@ router.put('/dashboards/dateRange', authenticateToken, async (req, res) => {
     }
 });
 
-router.put('/dashboards/multiple', authenticateToken, async (req, res) => {
+router.put('/dashboards/multiple', authenticateToken, requirePermission('dashboards', 'edit'), async (req, res) => {
     const { widgets, updated_by } = req.body;
 
     if (!Array.isArray(widgets) || widgets.length === 0) {
@@ -343,7 +344,7 @@ router.put('/dashboards/multiple', authenticateToken, async (req, res) => {
 });
 
 //actualizar dashboards
-router.put('/dashboards/:id', authenticateToken, async (req, res) => {
+router.put('/dashboards/:id', authenticateToken, requirePermission('dashboards', 'edit'), async (req, res) => {
     const dashboardId = req.params.id;
     const { name, color, border_flag, parameters, updated_by } = req.body;
 

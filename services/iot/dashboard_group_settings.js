@@ -20,6 +20,7 @@
 const express = require('express');
 const router = express.Router();
 const authenticateToken = require('../../middleware/authenticateToken');
+const { requirePermission, requireDashboardScope } = require('../../middleware/permissions');
 const pool = require('../../database/pool');
 const { sanitizeSettings } = require('./organization_dashboard_settings');
 const { sanitizeStyle } = require('./style_sanitizer');
@@ -80,7 +81,7 @@ function guard(req, res) {
     return { userId, groupId };
 }
 
-router.get('/dashboardsGroup/:id/settings', authenticateToken, async (req, res) => {
+router.get('/dashboardsGroup/:id/settings', authenticateToken, requirePermission('dashboards', 'view'), requireDashboardScope('id'), async (req, res) => {
     const g = guard(req, res); if (!g) return;
     try {
         const org = await groupOrgForUser(g.groupId, g.userId);
@@ -95,9 +96,9 @@ router.get('/dashboardsGroup/:id/settings', authenticateToken, async (req, res) 
     }
 });
 
-router.put('/dashboardsGroup/:id/settings', authenticateToken, async (req, res) => {
+router.put('/dashboardsGroup/:id/settings', authenticateToken, requirePermission('dashboards', 'edit'), requireDashboardScope('id'), async (req, res) => {
     const g = guard(req, res); if (!g) return;
-    if (!EDIT_ROLES.includes(req.user?.role)) return res.status(403).json({ errorsExistFlag: true, message: 'Solo administradores pueden cambiar el estilo' });
+    // Rol: requirePermission en la ruta (con roles viejos = Admin/SuperAdmin, como antes).
     const { settings, errors } = sanitizeGroupSettings(req.body?.settings);
     try {
         const org = await groupOrgForUser(g.groupId, g.userId);

@@ -313,5 +313,10 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 - **DATOS**: `INSERT … ON CONFLICT (key) WHERE company_id IS NULL DO UPDATE` de las 6 plantillas del sistema → role_id 1 administrador, 2 admin_tableros, 3 operador, 4 visualizador, 5 andon, 6 integrador. Se corrió dos veces para confirmar que es idempotente (mismos ids). Ningún usuario tiene `role_id` todavía: todos siguen con su rol viejo.
 - **LECTURA**: verificación (`information_schema` de `role_id`/`dashboards`; `COUNT(*)` de `mes_roles` = 6, todas de sistema) y `accessForUser` para un usuario de cada rol (`SELECT DISTINCT ON (role) user_id, role FROM mes_users` + el `SELECT` de `permissions.js`): Admin/SuperAdmin → Administrador, Viewer → Visualizador, Andon → Andon, sin límite de tableros.
 
+## 2026-12-04 — Roles fase 2: pruebas de permisos por ruta (servidor local)
+
+- **LECTURA**: `SELECT user_id, role, role_id FROM mes_users` (elegir un usuario por rol; nadie tiene `role_id`) y `SELECT user_id, organization_id FROM mes_users_org WHERE user_id IN (1, 9, 17)`. Un `SELECT` a `mes_dashboard_groups` falló (la tabla es `mes_dashboards_group`).
+- **LECTURA**: `GET /permissions/me` y rutas protegidas con tokens de prueba (SuperAdmin, Viewer, Andon). Los `DELETE` de prueba usaron ids inexistentes (999999) y solo con roles que debían recibir 403: no se escribió nada.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-03. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

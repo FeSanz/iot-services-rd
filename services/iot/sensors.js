@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const authenticateToken = require('../../middleware/authenticateToken');
+const { requirePermission } = require('../../middleware/permissions');
 const pool = require('../../database/pool');
 
 //obtener los sensores por usuarios
@@ -27,7 +28,7 @@ router.get('/sensors/:machineId', authenticateToken, async (req, res) => {
 
 
 //agregar nuevo dispositivo
-router.post('/sensors/:machine_id', authenticateToken, async (req, res) => {
+router.post('/sensors/:machine_id', authenticateToken, requirePermission('devices', 'edit'), async (req, res) => {
     const { machine_id } = req.params;
     const { items } = req.body;
     console.log(items)
@@ -66,7 +67,7 @@ router.post('/sensors/:machine_id', authenticateToken, async (req, res) => {
 
 
 //actualizar sensor
-router.put('/sensors/:id', authenticateToken, async (req, res) => {
+router.put('/sensors/:id', authenticateToken, requirePermission('devices', 'edit'), async (req, res) => {
     const sensorId = req.params.id;
     const { name, var: variable, icon, machine_id, updated_by, formula } = req.body;
     console.log(req.body)
@@ -92,7 +93,7 @@ router.put('/sensors/:id', authenticateToken, async (req, res) => {
     }
 });
 //Eliminar Sensor
-router.delete('/sensors/:id', authenticateToken, async (req, res) => {
+router.delete('/sensors/:id', authenticateToken, requirePermission('devices', 'admin'), async (req, res) => {
     const sensorId = req.params.id;
 
     try {

@@ -12,6 +12,7 @@
 const express = require('express');
 const router = express.Router();
 const authenticateToken = require('../../middleware/authenticateToken');
+const { requirePermission } = require('../../middleware/permissions');
 const pool = require('../../database/pool');
 
 const EDIT_ROLES = ['Admin', 'SuperAdmin'];
@@ -57,12 +58,12 @@ router.get('/organizations/:id/dashboard-settings', authenticateToken, async (re
     }
 });
 
-router.put('/organizations/:id/dashboard-settings', authenticateToken, async (req, res) => {
+router.put('/organizations/:id/dashboard-settings', authenticateToken, requirePermission('dashboards', 'admin'), async (req, res) => {
     const userId = req.user?.user_id || req.user?.userId;
     const orgId = parseId(req.params.id);
     if (!userId) return res.status(401).json({ errorsExistFlag: true, message: 'Token sin usuario' });
     if (orgId === null) return res.status(400).json({ errorsExistFlag: true, message: 'Organización inválida' });
-    if (!EDIT_ROLES.includes(req.user?.role)) return res.status(403).json({ errorsExistFlag: true, message: 'Solo administradores pueden cambiar la apariencia' });
+    // Rol: requirePermission en la ruta (con roles viejos = Admin/SuperAdmin, como antes).
     const settings = sanitizeSettings(req.body?.settings);
     try {
         if (!(await hasOrgAccess(userId, orgId))) return res.status(403).json({ errorsExistFlag: true, message: 'Sin acceso a la organización' });
