@@ -3,6 +3,14 @@
 Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
 
 
+## 2026-12-04 — MQTT sobre WebSocket (`/mqtt`)
+
+- El broker propio (Aedes) también atiende en `wss://<host>/mqtt`, sobre el mismo puerto HTTP: en Render el TCP 1883 no es accesible desde fuera, así que los dispositivos no podían conectarse directo. Mismo token, topics y reglas que por TCP (`sensores/<var>/data`, `sensores/batch/<id>`, `comandos/<machine_id>/#`).
+- `websocket.js`: un solo manejador de `upgrade`; `/mqtt` va al broker (`handleWsUpgrade`) y cualquier otra ruta al WebSocket de sensores/alertas como antes.
+- `MQTT_WS_ENABLED=false` lo apaga. Mensajes de hasta 256 KB.
+- Probado en local con mqtt.js por WebSocket: token inválido rechazado, dato guardado y avisado en vivo, comando recibido, comandos de otra máquina no llegan.
+- Sin SQL.
+
 ## 2026-12-04 — Icono del tablero
 
 - `settings.icon` en `/dashboardsGroup/:id/settings`: nombre tipo ionicon (`pulse-outline`; `sanitizeIcon`, máx. 40). Un PUT **sin** la clave `icon` conserva el guardado (Configuración del tablero no la manda); `icon: ''` lo quita.

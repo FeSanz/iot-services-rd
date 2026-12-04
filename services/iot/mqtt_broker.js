@@ -11,6 +11,7 @@
 
 const net = require('net');
 const { Aedes } = require('aedes');
+const { WebSocketServer, createWebSocketStream } = require('ws');
 const pool = require('../../database/pool');
 const { sensorDataHandler, sensorsDataHandler } = require('../handlers/sensor_data_handler');
 
@@ -169,13 +170,52 @@ async function buildAedes() {
     return aedes;
 }
 
+// ================================================================
+// MQTT SOBRE WEBSOCKET (2026-12-04)
+// ----------------------------------------------------------------
+// En Render (y cualquier hosting que solo publica HTTP/HTTPS) el puerto TCP 1883 no es accesible desde
+// fuera. El mismo broker atiende también en  ws(s)://<host>/mqtt  sobre el puerto HTTP de la app:
+// mismo token, mismos topics y mismas reglas que por TCP. websocket.js manda aquí el 'upgrade' de /mqtt.
+// MQTT_WS_ENABLED=false lo apaga.
+// ================================================================
+const WS_ENABLED = process.env.MQTT_WS_ENABLED !== 'false';
+const WS_MAX_PAYLOAD = 256 * 1024;
+let mqttWss = null;
+
+function rejectUpgrade(socket, code, text) {
+    try { socket.write(`HTTP/1.1 ${code} ${text}
+Connection: close
+
+`); } catch { }
+    socket.destroy();
+}
+
+function handleWsUpgrade(req, socket, head) {
+    if (!WS_ENABLED) return rejectUpgrade(socket, 404, 'Not Found');
+    const aedes = brokerInstance;
+    if (!aedes) return rejectUpgrade(socket, 503, 'Service Unavailable');
+    if (!mqttWss) {
+        mqttWss = new WebSocketServer({
+            noServer: true,
+            maxPayload: WS_MAX_PAYLOAD,
+            // Subprotocolo estándar de MQTT sobre WebSocket ('mqtt'; 'mqttv3.1' en clientes viejos).
+            handleProtocols: (protocols) => (protocols.has('mqtt') ? 'mqtt' : protocols.has('mqttv3.1') ? 'mqttv3.1' : false),
+        });
+    }
+    mqttWss.handleUpgrade(req, socket, head, (ws) => {
+        const stream = createWebSocketStream(ws);
+        stream.on('error', (err) => console.error('[MQTT-WS] Error de conexión:', err.message));
+        aedes.handle(stream, req);
+    });
+}
+
 async function startMqttBroker() {
     const aedes = await buildAedes();
     brokerInstance = aedes;
     const server = net.createServer(aedes.handle);
 
     server.listen(PORT, () => {
-        console.log(`[MQTT-BROKER] Broker Aedes escuchando en puerto ${PORT}`);
+        console.log(`[MQTT-BROKER] Broker Aedes escuchando en puerto ${PORT}${WS_ENABLED ? ' y en /mqtt (WebSocket)' : ''}`);
     });
 
     server.on('error', (err) => {
@@ -185,4 +225,4 @@ async function startMqttBroker() {
     return { aedes, server };
 }
 
-module.exports = { startMqttBroker, getBroker };
+module.exports = { startMqttBroker, getBroker, handleWsUpgrade };

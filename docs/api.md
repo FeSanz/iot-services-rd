@@ -130,6 +130,18 @@ GET/POST `/events/rules`, GET/PUT/DELETE `/events/rules/:event_id`, PATCH `.../s
 - `/mqtt/status` (con sesión), POST `/mqtt/publish` (`mqtt_routes.js`, solo SuperAdmin; `MQTT_PUBLISH_OPEN=true` lo abre como antes).
 - **Cliente** (`mqtt/mqtt_client.js`): conecta al broker de `mes_settings` (type `MQTT`). Topics `mes/+/erp/woCompleted`, `mes/+/iot/sensorData`, `mes/+/iot/sensorsData`; responde en `.../response`.
 - **Broker propio** (`iot/mqtt_broker.js`, Aedes TCP `MQTT_BROKER_PORT` o 1883): auth por `mes_machines.token`, reusa los mismos handlers.
+- **MQTT sobre WebSocket** (2026-12-04): el mismo broker en `wss://<host>/mqtt` (local `ws://localhost:3000/mqtt`), sobre el puerto HTTP de la app. Es la vía para dispositivos cuando el hosting solo publica HTTP/HTTPS (Render: el 1883 no es accesible desde fuera). Subprotocolo `mqtt`, mensajes de hasta 256 KB, `MQTT_WS_ENABLED=false` lo apaga. `websocket.js` manda el `upgrade` de `/mqtt` al broker; cualquier otra ruta sigue siendo el WebSocket de sensores/alertas.
+
+### Dispositivo (TCP o WebSocket, mismas reglas)
+| Qué | Cómo |
+|---|---|
+| Conectar | usuario = token de la máquina (`mes_machines.token`; si el firmware solo manda contraseña, va ahí). Token inválido → CONNACK 4 |
+| Enviar un dato | publicar en `sensores/<var>/data` → `{"value": 12.3, "comment": "opcional"}` (`var` = `mes_sensors.var` de un sensor de esa máquina) |
+| Enviar varios | publicar en `sensores/batch/<cualquier id>` → `{"items": [{"sensor_var": "temp", "value": 21.5}, …]}` (mismo cuerpo que `POST /sensorsData`) |
+| Recibir comandos | suscribirse a `comandos/<machine_id>/#` (solo los de su máquina; otra máquina = suscripción negada) → `{"value", "command_id", "sensor_id", "ts"}` |
+| Confirmar un comando | por ahora, publicar el nuevo estado como dato del sensor (`sensores/<var>/data`) |
+
+Ejemplo (mqtt.js): `mqtt.connect('wss://iot-services-rd-ww45.onrender.com/mqtt', { username: TOKEN })`. En ESP32: cliente MQTT de ESP-IDF con `uri = "wss://…/mqtt"` (PubSubClient no soporta WebSocket).
 
 ## Control de equipos (`control.js`) — widgets Interruptor, Botón y Deslizador
 | Método | Ruta | Uso |

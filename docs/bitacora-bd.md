@@ -298,5 +298,10 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 - **DATOS** (app, *Duplicar → En otro tablero → Copiar*): `POST dashboardsGroup/31/import` creó el widget 394 (copia del 393) en el tablero 31. Verificado con `SELECT … FROM mes_dashboards WHERE dashboard_group_id = 31 AND parameters->>'widgetType' = 'scada'` y borrado después: `DELETE FROM mes_dashboards WHERE dashboard_id = 394 AND dashboard_group_id = 31`.
 - **LECTURA**: tableros de la organización 15 con su número de widgets.
 
+## 2026-12-04 — Prueba de MQTT sobre WebSocket (servidor local)
+
+- **LECTURA**: `SELECT token FROM mes_machines WHERE machine_id = 1` (token del dispositivo de prueba) y sensores de la máquina 1.
+- **DATOS**: el dispositivo de prueba publicó dos veces en `sensores/rand/data` → `INSERT mes_sensor_data` (sensor 3, valor 42.5, comentario "prueba MQTT por WebSocket", ids 10517371 y 10517415). Borradas al terminar: `DELETE FROM mes_sensor_data WHERE sensor_id = 3 AND comment = 'prueba MQTT por WebSocket'`.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-03. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

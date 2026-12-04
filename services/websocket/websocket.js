@@ -3,8 +3,20 @@ let wss = null;
 // Límite de sensores por socket para 'sensor-subscribe' (evita abuso de memoria).
 const MAX_SENSORS_PER_SOCKET = 1000;
 
+// Un solo 'upgrade' para el servidor HTTP (2026-12-04): /mqtt va al broker MQTT (MQTT sobre WebSocket,
+// para dispositivos donde solo hay HTTP/HTTPS, como Render); cualquier otra ruta, a este WebSocket de
+// sensores/alertas, igual que antes (antes aceptaba cualquier ruta y así sigue).
 function initWebSocket(server) {
-    wss = new WebSocketServer({ server });
+    wss = new WebSocketServer({ noServer: true });
+    server.on('upgrade', (req, socket, head) => {
+        let path = '/';
+        try { path = new URL(req.url || '/', 'http://localhost').pathname; } catch { }
+        if (path === '/mqtt') {
+            // require diferido: mqtt_broker → sensor_data_handler → este módulo (evita el ciclo al cargar)
+            return require('../iot/mqtt_broker').handleWsUpgrade(req, socket, head);
+        }
+        wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+    });
 
     wss.on('connection', (ws) => {
         ws.on('message', (msg) => {
