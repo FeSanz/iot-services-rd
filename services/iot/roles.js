@@ -13,7 +13,7 @@ const pool = require('../../database/pool');
 const authenticateToken = require('../../middleware/authenticateToken');
 const { companyOf } = require('../../middleware/roles');
 const { requirePermission, loadAccess, forgetAll } = require('../../middleware/permissions');
-const { AREAS, LEVELS, normalizePermissions, normalizeScope } = require('./permissions');
+const { AREAS, LEVELS, normalizePermissions, normalizeOverrides, normalizeScope } = require('./permissions');
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const send = (res, e, label) => {
@@ -60,8 +60,9 @@ async function roleFor(client, roleId, companyId) {
 }
 
 /**
- * Para POST/PUT /users: `role_id` y `dashboards` del cuerpo (solo si vienen). Devuelve { role_id?, dashboards? }.
- * role_id null = vuelve al rol viejo. dashboards null = los del rol.
+ * Para POST/PUT /users: `role_id`, `dashboards` y `permissions` del cuerpo (solo si vienen).
+ * role_id null = vuelve al rol viejo. dashboards null = los del rol. permissions = ajustes sobre el rol (null = ninguno);
+ * cada ajuste ≤ el nivel del editor en esa área.
  */
 async function userAccessFields(client, req, body, companyId) {
     const out = {};
@@ -77,6 +78,11 @@ async function userAccessFields(client, req, body, companyId) {
     }
     if (Object.prototype.hasOwnProperty.call(body, 'dashboards')) {
         out.dashboards = await cleanScope(client, body.dashboards, companyId, access);
+    }
+    if (Object.prototype.hasOwnProperty.call(body, 'permissions')) {
+        const o = normalizeOverrides(body.permissions);
+        if (o && !withinLevels(normalizePermissions(o), access.permissions)) throw fail(403, 'No puedes dar más permisos de los que tienes');
+        out.permissions = o;
     }
     return out;
 }

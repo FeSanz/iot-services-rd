@@ -103,3 +103,4 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_mes_roles_company_name ON mes_roles (COALES
 CREATE UNIQUE INDEX IF NOT EXISTS ux_mes_roles_system_key ON mes_roles (key) WHERE company_id IS NULL;
 ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS role_id INTEGER REFERENCES mes_roles(role_id) ON DELETE SET NULL;
 ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS dashboards INTEGER[]; -- NULL = los del rol; lista = recorta más
+ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS permissions JSONB; -- 2026-12-04 (YA APLICADO): ajustes del usuario sobre su rol, p. ej. {"dashboards":"edit"}; NULL = solo el rol

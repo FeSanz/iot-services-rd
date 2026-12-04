@@ -27,6 +27,8 @@ Permisos (2026-12-03): `GET /users` → Admin, SuperAdmin, AccessManager (solo s
 | PUT | `/roles/:id` | igual que POST; solo roles propios (las plantillas se copian) |
 | DELETE | `/roles/:id` | solo roles propios sin usuarios (409 si tiene) |
 
+**Ajustes por usuario (2026-12-04)**: `POST/PUT /users` con `permissions: { área: nivel }` (o null) se guardan en `mes_users.permissions` y se aplican sobre el rol. `GET /users` los devuelve en `custom_permissions`.
+
 **Fase 4**: `GET /users` Usuarios: Ver · `POST/PUT /users*`, `/force-logout` Editar · `DELETE /users/:id` Administrar · `DELETE /sensorData/:id` Histórico: Administrar (antes sin sesión) · `PUT /alerts/:id/attend|repair|failure` Eventos: Editar · `DELETE /alerts/:id` Eventos: Administrar · `POST/PUT/DELETE /failures*` Mantenimiento: Editar. 403 «Ese usuario tiene más permisos que tú» al tocar a alguien con más permisos.
 
 `POST/PUT /users`: `role_id` y `dashboards` opcionales. 403 si el rol o los tableros superan los del editor.

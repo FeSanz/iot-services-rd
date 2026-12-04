@@ -11,7 +11,7 @@ Esquema de referencia en `assets/db/tables.sql` (no se aplica solo). Índices en
 | `mes_users` | `user_id` | Usuarios (`role`, `level`, `rfid`, password en texto plano hoy) |
 | `mes_organizations` | → company | Plantas/organizaciones (`coordinates`, `bu_id`) |
 | `mes_users_org` | user ↔ organization | Acceso de usuario a organización |
-| `mes_roles` | → company (NULL = plantilla) | Roles con matriz `permissions` JSONB y alcance `dashboards INTEGER[]`; `mes_users.role_id` y `mes_users.dashboards` (recorte por usuario). 2026-12-04 |
+| `mes_roles` | → company (NULL = plantilla) | Roles con matriz `permissions` JSONB y alcance `dashboards INTEGER[]`; `mes_users.role_id`, `mes_users.dashboards` (recorte por usuario) y `mes_users.permissions` JSONB (ajustes del usuario sobre su rol). 2026-12-04 |
 | `mes_user_push_tokens` | → user | Tokens FCM (no está en `tables.sql`, sí en uso) |
 | `mes_failures` | → company | Catálogo de fallas |
 | `mes_items` | → company | Artículos |

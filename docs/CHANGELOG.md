@@ -3,6 +3,13 @@
 Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
 
 
+## 2026-12-04 — Permisos propios por usuario (rol + ajustes)
+
+- **SQL: YA APLICADO en Render** (aditivo): `ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS permissions JSONB`. Al final de `assets/db/indices.sql`.
+- `mes_users.permissions` = ajustes sobre el rol, p. ej. Integrador + `{ "dashboards": "edit" }`. NULL = solo el rol. Pueden subir o bajar un área.
+- `accessForUser`: permisos = rol (o rol viejo) con los ajustes encima; devuelve también `custom`. Login y `/permissions/me` ya traen los finales.
+- `GET /users` agrega `custom_permissions`; `POST/PUT /users` aceptan `permissions` (solo si viene). Cada ajuste ≤ el nivel de quien edita; nadie se ajusta a sí mismo.
+
 ## 2026-12-04 — Roles y permisos por área, fase 4 (usuarios, histórico, alertas y migración)
 
 - **SQL: no hay DDL.** Migración de datos **APLICADA en Render** (2026-12-04, 18 usuarios; ver bitácora): `node scripts/db/migrate-user-roles.js` (prueba en seco) y `--apply` (actualiza plantillas y asigna `role_id` a quien no tiene). SuperAdmin/Admin → Administrador, Viewer → Visualizador, Andon → Andon; AccessManager se queda con el rol viejo. `mes_users.role` se conserva como rol base.

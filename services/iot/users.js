@@ -94,6 +94,7 @@ router.get('/users', authenticateToken, requirePermission('users', 'view'), asyn
             SELECT
                 u.user_id, u.name, u.email, u.role, u.type, u.level, u.rfid, '' AS password, u.enabled_flag,
                 u.role_id, (SELECT r.name FROM mes_roles r WHERE r.role_id = u.role_id) AS role_name, u.dashboards,
+                u.permissions AS custom_permissions,
                 json_agg(DISTINCT jsonb_build_object('org_id', o.organization_id, 'org_name', o.name, 'org_code', o.code)) AS organizations
             FROM mes_users u
             JOIN mes_users_org uo ON u.user_id = uo.user_id
@@ -151,9 +152,9 @@ router.post('/users', authenticateToken, async (req, res) => {
             [role, String(name).trim(), type || 'USER', hashPassword(password), String(email).trim(), enabled_flag === 'N' ? 'N' : 'Y']
         );
         const user_id = insertUserResult.rows[0].user_id;
-        if ('role_id' in extra || 'dashboards' in extra) {
-            await client.query('UPDATE mes_users SET role_id = $1, dashboards = $2 WHERE user_id = $3',
-                [extra.role_id ?? null, extra.dashboards ?? null, user_id]);
+        if ('role_id' in extra || 'dashboards' in extra || 'permissions' in extra) {
+            await client.query('UPDATE mes_users SET role_id = $1, dashboards = $2, permissions = $3 WHERE user_id = $4',
+                [extra.role_id ?? null, extra.dashboards ?? null, extra.permissions ? JSON.stringify(extra.permissions) : null, user_id]);
         }
         // 2. Insertar relaciones user-org
         for (const orgId of orgIds) {
@@ -234,6 +235,7 @@ router.put('/users/:user_id', authenticateToken, requirePermission('users', 'edi
         const extra = await userAccessFields(client, req, req.body || {}, myCompany);
         if (isSelf && 'role_id' in extra && extra.role_id !== (target.role_id ?? null)) return deny(res, 400, 'No puedes cambiar tu propio rol');
         if (isSelf && 'dashboards' in extra) delete extra.dashboards; // tus tableros no se cambian aquí
+        if (isSelf && 'permissions' in extra) delete extra.permissions; // ni tus permisos
 
         // Contraseña: vacía o la misma guardada → se conserva; otra → hash nuevo
         const keep = !password || password === target.password;
@@ -251,6 +253,8 @@ router.put('/users/:user_id', authenticateToken, requirePermission('users', 'edi
 
         if ('role_id' in extra) await client.query('UPDATE mes_users SET role_id = $1 WHERE user_id = $2', [extra.role_id, user_id]);
         if ('dashboards' in extra) await client.query('UPDATE mes_users SET dashboards = $1 WHERE user_id = $2', [extra.dashboards, user_id]);
+        if ('permissions' in extra) await client.query('UPDATE mes_users SET permissions = $1 WHERE user_id = $2',
+            [extra.permissions ? JSON.stringify(extra.permissions) : null, user_id]);
 
         // 2. Relaciones: se reemplazan solo las de esta compañía (las de otras compañías se respetan)
         await client.query(`

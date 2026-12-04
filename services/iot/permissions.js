@@ -61,6 +61,19 @@ function normalizePermissions(raw) {
     return out;
 }
 
+/** Ajustes del usuario: solo áreas y niveles válidos. Vacío → null (= solo el rol). */
+function normalizeOverrides(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const out = {};
+    for (const a of AREAS) if (LEVELS.includes(raw[a])) out[a] = raw[a];
+    return Object.keys(out).length ? out : null;
+}
+
+/** Permisos finales: los del rol con los ajustes del usuario encima (pueden subir o bajar un área). */
+function applyOverrides(base, overrides) {
+    return normalizePermissions({ ...normalizePermissions(base), ...(normalizeOverrides(overrides) || {}) });
+}
+
 /** Lista de ids de tablero, o null (= todos). */
 function normalizeScope(raw) {
     if (raw === null || raw === undefined) return null;
@@ -83,11 +96,12 @@ function can(perms, area, level) {
 }
 
 /** Desde el rol viejo (sin role_id). */
-function legacyAccess(role, userScope) {
+function legacyAccess(role, userScope, overrides) {
     const t = template(LEGACY[role]) || template('visualizador');
     return {
         roleId: null, roleKey: t.key, roleName: t.name, legacyRole: role || null,
-        permissions: normalizePermissions(LEGACY_MATRIX[role] || LEGACY_MATRIX.Viewer), dashboards: normalizeScope(userScope),
+        permissions: applyOverrides(LEGACY_MATRIX[role] || LEGACY_MATRIX.Viewer, overrides), dashboards: normalizeScope(userScope),
+        custom: normalizeOverrides(overrides),
     };
 }
 
@@ -98,18 +112,19 @@ function legacyAccess(role, userScope) {
 async function accessForUser(userId, legacyRole) {
     try {
         const r = await pool.query(`
-            SELECT u.role, u.role_id, u.dashboards AS user_dashboards,
+            SELECT u.role, u.role_id, u.dashboards AS user_dashboards, u.permissions AS user_permissions,
                    r.key, r.name, r.permissions, r.dashboards AS role_dashboards
             FROM mes_users u
             LEFT JOIN mes_roles r ON r.role_id = u.role_id
             WHERE u.user_id = $1`, [userId]);
         const row = r.rows[0];
         if (!row) return legacyAccess(legacyRole, null);
-        if (!row.role_id || !row.permissions) return legacyAccess(row.role || legacyRole, row.user_dashboards);
+        if (!row.role_id || !row.permissions) return legacyAccess(row.role || legacyRole, row.user_dashboards, row.user_permissions);
         return {
             roleId: row.role_id, roleKey: row.key || null, roleName: row.name, legacyRole: row.role || null,
-            permissions: normalizePermissions(row.permissions),
+            permissions: applyOverrides(row.permissions, row.user_permissions),
             dashboards: intersectScope(row.role_dashboards, row.user_dashboards),
+            custom: normalizeOverrides(row.user_permissions), // ajustes propios (null = solo el rol)
         };
     } catch (e) {
         if (e && (e.code === '42P01' || e.code === '42703')) return legacyAccess(legacyRole, null); // sin tabla/columna
@@ -119,5 +134,5 @@ async function accessForUser(userId, legacyRole) {
 
 module.exports = {
     LEVELS, AREAS, TEMPLATES, LEGACY, LEGACY_MATRIX,
-    normalizePermissions, normalizeScope, intersectScope, can, legacyAccess, accessForUser,
+    normalizePermissions, normalizeOverrides, applyOverrides, normalizeScope, intersectScope, can, legacyAccess, accessForUser,
 };

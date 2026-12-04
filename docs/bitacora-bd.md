@@ -334,5 +334,10 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 - **LECTURA**: conteo por `role` y rol nuevo, y `accessForUser` de los usuarios 1, 3, 9 y 17: misma matriz que su rol viejo, sin límite de tableros.
 - Deshacer: `UPDATE mes_users SET role_id = NULL WHERE role_id IN (1, 4, 5);`
 
+## 2026-12-04 — Permisos propios por usuario (`mes_users.permissions`)
 
-Nada pendiente al 2026-12-03. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
+- **ESQUEMA** (aditivo): `ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS permissions JSONB` (también en `assets/db/indices.sql`).
+- **LECTURA**: `information_schema.columns` de `mes_users` → `role_id` integer, `dashboards` ARRAY, `permissions` jsonb. Ningún usuario tiene ajustes todavía.
+
+## Pendiente en la BD
+Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
