@@ -3,6 +3,11 @@
 Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
 
 
+## 2026-12-03 — Tamaño de widgets del tablero
+
+- `services/iot/dashboard_group_settings.js`: `sanitizeView` acepta `zoom` (50–150, redondeado a 5; 100 no se guarda). Lo usa el control *Tamaño* del modo Organizar.
+- Sin SQL: se guarda dentro de `mes_dashboards_group.settings`.
+
 ## 2026-12-03 — Simulador de planta
 
 - `scripts/simulador-planta.js`: manda lecturas cada 10 s a `POST /api/sensorsData`, como lo haría un ESP32. Es Node 18+ sin dependencias, así que corre en PC o en Android con Termux.

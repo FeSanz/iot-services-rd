@@ -34,6 +34,9 @@ function sanitizeView(input) {
     if (DENSITIES.includes(v.density)) out.density = v.density;
     if (REFRESH.includes(Number(v.refreshSec))) out.refreshSec = Number(v.refreshSec);
     if (v.fit === 'screen' || v.fit === 'fixed') out.fit = v.fit;
+    // Tamaño de todos los widgets (% del alto de fila), 2026-12-03. 100 = normal (no se guarda).
+    const zoom = Math.round(Number(v.zoom) / 5) * 5;
+    if (Number.isFinite(zoom) && zoom >= 50 && zoom <= 150 && zoom !== 100) out.zoom = zoom;
     return out;
 }
 
