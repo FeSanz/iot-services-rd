@@ -10,6 +10,15 @@ Reglas: solo DDL aditivo sin confirmación; nada destructivo sin preguntar; cada
 
 ## 2026-12-03
 
+### LECTURA — lentitud del último valor (On/Off)
+Script temporal `latest_plan.js` (scratchpad), solo SELECT y `EXPLAIN (ANALYZE, BUFFERS)`:
+```sql
+SELECT sensor_id, count(*) FROM mes_sensor_data WHERE sensor_id = ANY('{49,2}') GROUP BY 1;   -- 3,154 y 21,313
+-- consulta anterior: DISTINCT ON (sd.sensor_id) … ORDER BY sd.sensor_id, sd.date_time DESC  → 3.4–5.4 s, 24,465 filas, 13,292 bloques leídos
+-- consulta nueva: mes_sensors CROSS JOIN LATERAL (… ORDER BY date_time DESC LIMIT 1)        → 0.05 ms, 2 filas, 11 bloques (idx_sensor_data_sensor_time)
+```
+Mismo resultado en ambas. Luego, pruebas de `POST dashboards/data` y `GET sensorsLatest` contra el backend local (3000) y uno temporal (3005) con el cambio: solo lectura. Sin cambios en la BD.
+
 ### DATOS — prueba de widgets de control (servidor temporal 3005 + broker 1884)
 - Scripts temporales `ctl_e2e.js` y `ctl_device.js` (scratchpad). Datos creados, todos marcados `claude-prueba`:
   - `INSERT INTO mes_sensors (name, var, machine_id, created_by) VALUES ('ZZ Control prueba', 'zzctl', 1, 'claude-prueba')` → sensor **285**.

@@ -83,18 +83,8 @@ router.get('/sensorsLatest', async (req, res) => {
     }
 
     try {
-        const query = `
-      SELECT DISTINCT ON (sd.sensor_id)
-        sd.sensor_id,
-        s.name AS sensor_name,
-        sd.value,
-        sd.date_time
-      FROM mes_sensor_data sd
-      JOIN mes_sensors s ON sd.sensor_id = s.sensor_id
-      WHERE sd.sensor_id = ANY($1::int[])
-        AND sd.date_time IS NOT NULL
-      ORDER BY sd.sensor_id, sd.date_time DESC
-    `;
+        // Misma consulta rápida que el lote de tableros (última fila por sensor con el índice).
+        const query = require('./sensor_queries').LATEST_SQL;
 
         const result = await pool.query(query, [sensorIDs]);
 

@@ -3,6 +3,12 @@
 Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
 
 
+## 2026-12-03 — Último valor de sensores mucho más rápido
+
+- `sensor_queries.getLatest` (lote `POST dashboards/data`, kind `latest`) y `GET sensorsLatest`: la consulta `DISTINCT ON` recorría **todo el historial** de cada sensor; ahora `LATERAL … LIMIT 1` lee solo la última fila con `idx_sensor_data_sensor_time`.
+- Medido: lote de 2 sensores **4.6–6.2 s → ~0.19 s**; `sensorsLatest` **2.2 s → 0.1 s**. Respuesta idéntica (comparada campo por campo).
+- Afecta a On/Off, Métrica, Indicador, tablas de sensores y todo widget que pide el último valor. No requiere SQL (el índice ya existe).
+
 ## 2026-12-03 — Widgets de control (comandos a equipos por MQTT)
 
 - Nuevo `services/iot/control.js`: `POST /control/command { widget_id, value }` y `GET /control/commands?widget_id=&limit=`.

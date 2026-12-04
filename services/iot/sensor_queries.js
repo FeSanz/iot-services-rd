@@ -52,17 +52,21 @@ async function filterAccessibleSensors(userId, sensorIds) {
 }
 
 // Último valor por sensor, una sola query para todos.
+// LATERAL + LIMIT 1 lee solo la última fila de cada sensor con idx_sensor_data_sensor_time;
+// el DISTINCT ON anterior recorría todo el historial (≈4 s con 24 mil lecturas). Mismo resultado.
+const LATEST_SQL = `SELECT s.sensor_id, s.name AS sensor_name, l.value, l.date_time
+    FROM mes_sensors s
+    CROSS JOIN LATERAL (
+        SELECT sd.value, sd.date_time FROM mes_sensor_data sd
+        WHERE sd.sensor_id = s.sensor_id AND sd.date_time IS NOT NULL
+        ORDER BY sd.date_time DESC LIMIT 1
+    ) l
+    WHERE s.sensor_id = ANY($1::int[])
+    ORDER BY s.sensor_id`;
+
 async function getLatest(sensorIds) {
     if (sensorIds.length === 0) return [];
-    const result = await pool.query(
-        `SELECT DISTINCT ON (sd.sensor_id)
-            sd.sensor_id, s.name AS sensor_name, sd.value, sd.date_time
-         FROM mes_sensor_data sd
-         JOIN mes_sensors s ON sd.sensor_id = s.sensor_id
-         WHERE sd.sensor_id = ANY($1::int[]) AND sd.date_time IS NOT NULL
-         ORDER BY sd.sensor_id, sd.date_time DESC`,
-        [sensorIds]
-    );
+    const result = await pool.query(LATEST_SQL, [sensorIds]);
     return result.rows.map(row => ({
         sensor_id: row.sensor_id,
         sensor_name: row.sensor_name,
@@ -175,4 +179,4 @@ async function getHeatmap(sensorIds, opts) {
     }));
 }
 
-module.exports = { toIntIds, filterAccessibleSensors, getLatest, getSeries, getHeatmap, pickBucketSeconds, AGGREGATIONS };
+module.exports = { toIntIds, filterAccessibleSensors, getLatest, getSeries, getHeatmap, pickBucketSeconds, AGGREGATIONS, LATEST_SQL };
