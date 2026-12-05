@@ -413,5 +413,7 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 
 - **LECTURA** (2026-12-05, prueba en teléfono): `SELECT user_id, model, length(token), created_at FROM mes_user_push_tokens ORDER BY created_at DESC LIMIT 5` → el teléfono registró su token al iniciar sesión. Sin cambios.
 
+- **DATOS** (2026-12-05, a pedido del usuario): `UPDATE mes_users SET email = '<correo corporativo>' WHERE user_id = 1` → 1 fila; cambia el correo de acceso del usuario 1 (SuperAdmin) del Gmail personal al corporativo. Antes se verificó que el correo nuevo no existía en otra cuenta. Contraseña, rol y permisos sin cambios.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
