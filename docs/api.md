@@ -194,6 +194,11 @@ Ejemplo (mqtt.js): `mqtt.connect('wss://iot-services-rd-ww45.onrender.com/mqtt',
   3. Aplicar y **reportar el nuevo estado** como lectura normal del mismo sensor (`sensores/<var>/data` o `POST /sensorData`). El widget marca "Confirmado" cuando la lectura llega con el valor enviado (espera 10 s).
 - Un equipo no puede suscribirse a comandos de otra máquina ni publicar en `comandos/`.
 
+## KPIs de paros (`kpis.js`) — 2026-12-05
+`GET /kpis/summary` (sesión). Parámetros: `organization` (obligatorio, debe ser del usuario), `start` y `end` (ISO; máximo 400 días), `machines` (ids separados por coma; vacío = todas), `tz` (minutos al oeste de UTC, p. ej. `360`, para alinear días), `bucket` (`hour`·`day`·`week`·`month`; por omisión según el rango).
+
+Respuesta: `period {start,end,bucket}`, `total` (disponibilidad, paros, minutos de paro programado y no programado, `mtbf_min`, `mttr_min`, `mtta_min`, `oee/performance/quality = null`), `machines[]` (lo mismo por máquina + `timeline` de tramos `{s,e,k:'down'|'planned',name,open}`), `failures[]`, `areas[]`, `types[]`, `trend[]` (`{t, availability, down_min, planned_min, stops}`) y `notes`. Cálculo en `lib/kpis.js`. Solo lectura.
+
 ## WebSocket (`services/websocket/websocket.js`)
 Mismo servidor HTTP. El cliente envía `{ typews, ... }`:
 | typews | Campo | Función de envío |

@@ -380,5 +380,13 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 - **SIMULADA**: `PUT /admin/organizations/:id` (UPDATE de `name`, `location`, `work_method`, `icon`, `image`) solo se probó contra el backend de pruebas con escrituras bloqueadas: **no se modificó ninguna fila**.
 - Sin cambios de esquema.
 
+## 2026-12-05 — KPIs, alertas y fallas
+
+- **LECTURA**: columnas de `mes_alerts`, `mes_failures` y `mes_machines` (`information_schema.columns`) y conteos de alertas por organización y por estado, para definir los KPIs con el esquema real.
+- **LECTURA**: `GET /kpis/summary` hace `SELECT` de las máquinas de la organización y de sus alertas (con la falla) que tocan el periodo. Probado con las organizaciones 2 y 13.
+- **LECTURA**: `alertsByOrganizations/pendings|finaliced` y `failuresByCompany` desde las páginas nuevas (mismas consultas de antes).
+- **SIMULADA**: atender/finalizar/asignar falla y alta/edición/borrado de fallas **no se ejecutaron** (backend de pruebas con escrituras bloqueadas): no se modificó ninguna fila.
+- Código: `PUT /failures/:id` excluye la propia fila al buscar nombre repetido (`AND failure_id <> $3`). Sin cambios de esquema.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

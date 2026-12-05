@@ -8,6 +8,12 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-05 — KPIs de paros (`GET /kpis/summary`)
+- **SQL: no hace falta nada en Render** (solo lectura de `mes_alerts`, `mes_failures` y `mes_machines`).
+- `lib/kpis.js` (`computeKpis`, puro, con pruebas en `lib/kpis.test.js`: `node lib/kpis.test.js`). Definiciones: paro programado = fallas de tipo «Paro programado»; disponibilidad = tiempo operando / tiempo planeado; paros = no programados que empezaron en el periodo; MTTR = paro no programado / paros; MTBF = tiempo operando / paros; MTTA = promedio de (atención − inicio). Un paro abierto llega hasta «ahora». Rendimiento, calidad y OEE van en `null` (no hay conteo de piezas).
+- `services/iot/kpis.js`: `GET /kpis/summary?organization=&start=&end=[&machines=][&tz=][&bucket=]` (sesión; el usuario debe tener la organización; máximo 400 días).
+- `PUT /failures/:id`: la comprobación de nombre repetido ya no cuenta a la propia falla (antes no dejaba cambiar solo el tipo o el área).
+
 ## 2026-12-05 — Organizaciones: icono, imagen y edición
 - **SQL: no hace falta nada en Render** (las columnas `mes_organizations.icon` / `image` ya estaban aplicadas).
 - `GET /admin/organizations` agrega `Icon`, `Image` y `Coordinates`.

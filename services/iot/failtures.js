@@ -141,7 +141,7 @@ router.put('/failures/:failureId', authenticateToken, requirePermission('mainten
 
     try {
         //Validar que nombre de falla no exista
-        const nameCheck = await pool.query('SELECT name FROM mes_failures WHERE company_id = $1 AND name ILIKE $2', [CompanyId, Name]);
+        const nameCheck = await pool.query('SELECT name FROM mes_failures WHERE company_id = $1 AND name ILIKE $2 AND failure_id <> $3', [CompanyId, Name, failureId]);
 
         if (nameCheck.rows.length > 0) {
             return res.status(404).json({
