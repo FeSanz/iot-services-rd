@@ -411,5 +411,7 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 - **DATOS** (script `scada-planta.js` del asistente): `UPDATE mes_dashboards SET col_size = '12', parameters = jsonb_set(… '{scada}' …, '{layout}' = {x:0,y:61,w:12,h:16}) WHERE dashboard_id = 393` → diagrama de planta con 54 símbolos y 16 tuberías (agua de proceso, línea 2, vapor, aire comprimido, agua helada, línea 1).
 - Para deshacer lo sembrado: borrar `mes_alerts` y `mes_sensor_data` de las máquinas/sensores citados y las máquinas 144–146 con sus sensores 300–323.
 
+- **LECTURA** (2026-12-05, prueba en teléfono): `SELECT user_id, model, length(token), created_at FROM mes_user_push_tokens ORDER BY created_at DESC LIMIT 5` → el teléfono registró su token al iniciar sesión. Sin cambios.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
