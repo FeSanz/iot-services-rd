@@ -64,6 +64,7 @@ Otros roles → 403. La compañía del usuario = la de sus organizaciones (la me
 | GET | `/machinesAndSensors/:userId`, `/machinesAndSensorsByCompany/:companyId`, `/machinesAndSensorsByOrganizations?organizations=`, `/machinesAndSensorsByOrganization`, `/machinesAndSensorsLastValues`, `/sensorHistory` |
 | POST/PUT/DELETE | `/machines`, `/machines/:id`, PUT `/updateMachineStatus/:id` |
 | GET/POST/PUT/DELETE | `/sensors/:machineId`, POST `/sensors/:machine_id`, `/sensors/:id` |
+| POST | `/sensors/formula/test` `{ formula, value, prev?, vars? }` → `{ ok, value }` o `{ ok: false, error }` (mismo motor que la ingesta, `lib/formula.js`). GET `/sensors/formula/functions` → nombres de funciones |
 
 ## Datos de sensor — `sensor_data.js` (activo), `sensor_data_original.js` (legado, no montado)
 | Método | Ruta | Notas |
@@ -239,3 +240,5 @@ Ambos: JWT + pertenecer a la organización del tablero; 404 si no existe, 403 si
 Migrar respalda las filas completas de los widgets en `mes_dashboard_backups` y guarda `parameters.layout`; restaurar regresa `parameters`, `col_size`, `index` y `section_id` (no borra widgets nuevos ni recrea borrados).
 
 > 2026-12-03: `GET /dashboards/group/:id` devuelve además `section_id` en cada widget (columna nueva). Duplicar copia secciones y versión.
+
+> 2026-12-04: los sensores llevan `formula` y `formula_enabled` (GET `machinesAndSensors*`, POST `/sensors/:machine_id`, PUT `/machines/:id`, PUT `/sensors/:id`). La fórmula se aplica al recibir el dato (HTTP y MQTT) solo si está habilitada; puede usar `sensor_value`/`x`, `prev` y las variables de otros sensores del mismo dispositivo. `PUT /machines/:id` responde 400 si una fórmula habilitada no es válida o hay variables repetidas, y acepta `organization_id`.

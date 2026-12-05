@@ -17,7 +17,7 @@ Esquema de referencia en `assets/db/tables.sql` (no se aplica solo). Índices en
 | `mes_items` | → company | Artículos |
 | `mes_shifts`, `mes_resources` | → organization | Turnos, recursos |
 | `mes_machines` | → organization | Máquinas (`token` = credencial del dispositivo, `work_center_*`) |
-| `mes_sensors` | → machine | Sensores (`var` = nombre de variable en la ingesta, `icon`) |
+| `mes_sensors` | → machine | Sensores (`var` = nombre de variable en la ingesta, `icon`, `formula` + `formula_enabled`: valor calculado al recibir, ver `lib/formula.js`) |
 | `mes_sensor_data` | → sensor | **Serie de tiempo** (`value NUMERIC`, `date_time TIMESTAMPTZ`, `comment`) |
 | `mes_alerts` | → machine, failure | Alertas andon (status, tiempos de respuesta/reparación) |
 | `mes_work_orders` | → org, machine, item | OTs |

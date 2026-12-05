@@ -1,6 +1,14 @@
 # CHANGELOG — iot-services-rd
 
-Formato: `## 2026-12-04 — Consola limpia y conexión a la BD más estable
+Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
+
+- **SQL: YA APLICADO en Render** (aditivo): `ALTER TABLE mes_sensors ADD COLUMN IF NOT EXISTS formula_enabled BOOLEAN NOT NULL DEFAULT TRUE`. Al final de `assets/db/indices.sql`.
+- `lib/formula.js`: motor único (mathjs restringido). Variables `sensor_value`/`x`/`valor`, `prev`/`anterior` y **otras variables del mismo dispositivo** por su `var`. Funciones nuevas: `map`, `scale`, `clamp`, `deadband`, `iff`, `between`, `rnd`, conversiones (`c2f`, `psi2bar`, `ma2range`…), `bit`, además de las de mathjs (`abs`, `sqrt`, `min`, `max`, `log`…), comparaciones y `cond ? a : b`. Sin asignaciones ni `import/evaluate/parse`. Resultado no numérico o error → se guarda el valor original (un aviso por sensor).
+- `services/handlers/sensor_formula.js` → la usan **los dos** caminos de ingesta (`/sensorData` antes ignoraba la fórmula) y MQTT.
+- `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
+- `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
+
+## 2026-12-04 — Consola limpia y conexión a la BD más estable
 
 - **No requiere SQL en Render.**
 - `database/pool.js`: keep-alive, conexiones ociosas se sueltan a los 10 s, `pool.on('error')` y **un reintento para lecturas** (`SELECT`/`WITH`) cuando la conexión se cortó («Connection terminated unexpectedly»). Las escrituras no se reintentan.

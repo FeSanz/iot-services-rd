@@ -351,5 +351,12 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 - **ESQUEMA** (aditivo): `ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS preferences JSONB` (también en `assets/db/indices.sql`).
 - **LECTURA**: `information_schema.columns` → `preferences` jsonb. Ningún usuario la tiene llena todavía.
 
+## 2026-12-04 — Fórmulas con interruptor (`mes_sensors.formula_enabled`)
+
+- **LECTURA**: `information_schema.columns` de `mes_sensors` (10 columnas; `formula` text).
+- **ESQUEMA** (aditivo): `ALTER TABLE mes_sensors ADD COLUMN IF NOT EXISTS formula_enabled BOOLEAN NOT NULL DEFAULT TRUE` (también en `assets/db/indices.sql`).
+- **LECTURA**: sensores con fórmula → 2 (275 `sensor_value + 1`, 280 `sensor_value * sensor_value`), ambos habilitados; siguen evaluando igual con el motor nuevo.
+- **SIMULADA**: `POST /sensors/formula/test` en proceso (no toca la BD).
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

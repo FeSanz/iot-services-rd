@@ -3,6 +3,7 @@ const router = express.Router();
 const authenticateToken = require('../../middleware/authenticateToken');
 const { requirePermission } = require('../../middleware/permissions');
 const pool = require('../../database/pool');
+const { validateFormula } = require('../../lib/formula');
 
 //obtener las máquinas por usuario
 router.get('/machines/:userId', authenticateToken, async (req, res) => {
@@ -242,6 +243,7 @@ router.get('/machinesAndSensorsByOrganizations', authenticateToken, async (req, 
                             'sensor_icon', s.icon,
                             'sensor_var', s.var,
                             'formula', s.formula,
+                            'formula_enabled', s.formula_enabled,
                             'last_value', sd.value,
                             'last_date_time', sd.date_time
                         )
@@ -478,7 +480,20 @@ router.post('/machines', authenticateToken, requirePermission('devices', 'edit')
 //actualizar máquina
 router.put('/machines/:id', authenticateToken, requirePermission('devices', 'edit'), async (req, res) => {
     const machineId = req.params.id;
-    const { machine_name, machine_code, sensors } = req.body;
+    const { machine_name, machine_code, organization_id } = req.body;
+    const sensors = Array.isArray(req.body.sensors) ? req.body.sensors : [];
+
+    // Fórmulas habilitadas: deben poder evaluarse (lib/formula.js); las apagadas se guardan tal cual
+    for (const s of sensors) {
+        if (s && s.formula && s.formula_enabled !== false) {
+            const v = validateFormula(s.formula);
+            if (!v.ok) return res.status(400).json({ errorsExistFlag: true, message: `Fórmula de «${s.sensor_name || s.sensor_var}»: ${v.error}` });
+        }
+    }
+    // Una variable identifica al sensor dentro del dispositivo: no puede repetirse
+    const vars = sensors.map(s => String(s.sensor_var || '').trim()).filter(Boolean);
+    const dup = vars.find((v, i) => vars.indexOf(v) !== i);
+    if (dup) return res.status(400).json({ errorsExistFlag: true, message: `La variable «${dup}» está repetida` });
 
     const client = await pool.connect();
     try {
@@ -487,10 +502,10 @@ router.put('/machines/:id', authenticateToken, requirePermission('devices', 'edi
         // 1. Actualizar solo el nombre de la máquina
         const updateMachine = await client.query(
             `UPDATE mes_machines
-             SET name = $1, code = $2
+             SET name = $1, code = $2, organization_id = COALESCE($4, organization_id)
              WHERE machine_id = $3
              RETURNING *`,
-            [machine_name, machine_code, machineId]
+            [machine_name, machine_code, machineId, Number(organization_id) || null]
         );
 
         if (updateMachine.rows.length === 0) {
@@ -501,21 +516,22 @@ router.put('/machines/:id', authenticateToken, requirePermission('devices', 'edi
         // 2. Procesar sensores
         for (const sensor of sensors) {
             const { sensor_id, sensor_name, sensor_icon, sensor_var, formula } = sensor;
+            const formulaEnabled = sensor.formula_enabled !== false;
 
             if (sensor_id) {
                 // Si tiene ID, actualizar
                 await client.query(
                     `UPDATE mes_sensors
-                     SET name = $1, icon = $2, var = $3, formula = $6
+                     SET name = $1, icon = $2, var = $3, formula = $6, formula_enabled = $7
                      WHERE sensor_id = $4 AND machine_id = $5`,
-                    [sensor_name, sensor_icon, sensor_var, sensor_id, machineId, formula]
+                    [sensor_name, sensor_icon, sensor_var, sensor_id, machineId, formula, formulaEnabled]
                 );
             } else {
                 // Si no tiene ID, insertar uno nuevo
                 await client.query(
-                    `INSERT INTO mes_sensors (machine_id, name, icon, var, formula)
-                     VALUES ($1, $2, $3, $4, $5)`,
-                    [machineId, sensor_name, sensor_icon, sensor_var, formula]
+                    `INSERT INTO mes_sensors (machine_id, name, icon, var, formula, formula_enabled)
+                     VALUES ($1, $2, $3, $4, $5, $6)`,
+                    [machineId, sensor_name, sensor_icon, sensor_var, formula, formulaEnabled]
                 );
             }
         }
