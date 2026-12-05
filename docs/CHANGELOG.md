@@ -1,7 +1,149 @@
 # CHANGELOG — iot-services-rd
 
-Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
+Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 
+- **SQL: YA APLICADO en Render** (aditivo): `ALTER TABLE mes_sensors ADD COLUMN IF NOT EXISTS formula_enabled BOOLEAN NOT NULL DEFAULT TRUE`. Al final de `assets/db/indices.sql`.
+- `lib/formula.js`: motor único (mathjs restringido). Variables `sensor_value`/`x`/`valor`, `prev`/`anterior` y **otras variables del mismo dispositivo** por su `var`. Funciones nuevas: `map`, `scale`, `clamp`, `deadband`, `iff`, `between`, `rnd`, conversiones (`c2f`, `psi2bar`, `ma2range`…), `bit`, además de las de mathjs (`abs`, `sqrt`, `min`, `max`, `log`…), comparaciones y `cond ? a : b`. Sin asignaciones ni `import/evaluate/parse`. Resultado no numérico o error → se guarda el valor original (un aviso por sensor).
+- `services/handlers/sensor_formula.js` → la usan **los dos** caminos de ingesta (`/sensorData` antes ignoraba la fórmula) y MQTT.
+- `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
+- `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
+
+## 2026-12-05 — Planta de demostración más completa (simulador y sembrado)
+- `scripts/simulador-planta.js`: tres equipos nuevos — **llenadora** (tanque de mezcla, agitador, dosificación, válvula, banda, botellas), **caldera** (quemador, presión y temperatura de vapor, nivel, alimentación, gas, chimenea) y **chiller** (agua helada, retorno, recirculación, torre). `SIM_ONLY=llenadora,caldera` limita los tipos que manda. Exporta `MODELS` para reutilizarlos.
+- `scripts/sembrar-planta-demo.js <organization_id> [--dias 21] [--paros 30]` (nuevo): crea los dispositivos y sensores que falten, rellena histórico simulado (una lectura cada 5 min, solo antes de la primera lectura de cada sensor) y agrega paros de andón pasados ya cerrados. Solo agrega; se puede repetir sin duplicar.
+- **Sin SQL de esquema en Render.** Los datos ya se sembraron en la organización 15 (ver `bitacora-bd.md`).
+
+## 2026-12-05 — Correos con plantilla, avisos por rol y contraseñas por enlace
+- **SQL: YA APLICADO en Render** (aditivo): tablas `mes_email_templates` y `mes_password_resets` + índice. Al final de `assets/db/indices.sql`.
+- **Hay que configurar** (ver [correos-y-acceso.md](correos-y-acceso.md)): `SMTP_PORT` (hoy `87`, debe ser `465` o `587`), `APP_URL`; opcionales `MAIL_BRAND`, `MAIL_FROM`, `MAIL_TZ`.
+- `lib/mail_templates.js` (+ pruebas): una maqueta HTML adaptable y seis redacciones (`alert_new`, `alert_repaired`, `event_fired`, `event_recovered`, `password_reset`, `user_invite`) con variables `{{así}}`.
+- `services/email/mailer.js`: `sendTemplate` (redacción de la compañía si la cambió; un correo por destinatario; nunca lanza), `alertRecipients` (usuarios activos de la organización con el área **Eventos**) y `sendAlertEmail`.
+- `services/iot/email_templates.js`: `GET/PUT/DELETE /email-templates[/:key]` y `POST /email-templates/:key/preview`.
+- `services/iot/password_reset.js`: `POST /auth/forgot-password`, `GET /auth/reset-password/:token`, `POST /auth/reset-password`. Token de un solo uso; en la BD solo su hash.
+- `users.js`: `POST /users` sin contraseña = invitación por correo (si hay SMTP); `POST /users/:id/invite` reenvía el enlace.
+- `alerts.js`: el correo de **paro nuevo** se activa (estaba comentado) y el de resuelto usa la plantilla nueva; ya no frenan la respuesta. Siguen dependiendo de `EMAIL_FLAG`.
+- `notifications.js`: la notificación al móvil va solo a quienes tienen el área Eventos (antes a toda la organización).
+- No se tocó `services/email/email.js` ni el motor de eventos.
+
+## 2026-12-05 — KPIs de paros (`GET /kpis/summary`)
+- **SQL: no hace falta nada en Render** (solo lectura de `mes_alerts`, `mes_failures` y `mes_machines`).
+- `lib/kpis.js` (`computeKpis`, puro, con pruebas en `lib/kpis.test.js`: `node lib/kpis.test.js`). Definiciones: paro programado = fallas de tipo «Paro programado»; disponibilidad = tiempo operando / tiempo planeado; paros = no programados que empezaron en el periodo; MTTR = paro no programado / paros; MTBF = tiempo operando / paros; MTTA = promedio de (atención − inicio). Un paro abierto llega hasta «ahora». Rendimiento, calidad y OEE van en `null` (no hay conteo de piezas).
+- `services/iot/kpis.js`: `GET /kpis/summary?organization=&start=&end=[&machines=][&tz=][&bucket=]` (sesión; el usuario debe tener la organización; máximo 400 días).
+- `PUT /failures/:id`: la comprobación de nombre repetido ya no cuenta a la propia falla (antes no dejaba cambiar solo el tipo o el área).
+
+## 2026-12-05 — Organizaciones: icono, imagen y edición
+- **SQL: no hace falta nada en Render** (las columnas `mes_organizations.icon` / `image` ya estaban aplicadas).
+- `GET /admin/organizations` agrega `Icon`, `Image` y `Coordinates`.
+- `PUT /admin/organizations/:id` (SuperAdmin, nuevo): `name`, `location`, `work_method`, `icon`, `image`; solo cambia lo que llega.
+- `POST /admin/organizations` acepta `icon` / `image`.
+- Imagen: data URL png/jpeg/webp de hasta 200 000 caracteres (la app la reduce a 256 px); icono: nombre de ionicon.
+
+## 2026-12-04 — Histórico con varios sensores: estadísticas y Excel
+- **SQL: no hace falta nada en Render** (solo lecturas).
+- Nuevo `services/iot/history_report.js` (montado en `index.js` antes de `exportEndpoints`):
+  - `GET /sensorsData/stats?sensors=&start=&end=` — por sensor: registros, mín, máx, promedio, desviación, primer/último valor y fecha. Exactas (no dependen de los puntos que pinta la gráfica).
+  - `GET /sensorsData/exportMulti?sensors=&start=&end=[&period=&aggregation=][&tz=]` — Excel con hojas «Resumen» y «Datos» (con `period`: una fila por lapso y una columna por sensor; sin él: una fila por lectura, tope 200 000).
+  - Ambos con token y permiso `history:view`; máximo 24 sensores.
+
+## 2026-12-04 — Tiempo real de cambios, WebSocket con latido, apariencia de dispositivos y color de sensores
+
+- **SQL: YA APLICADO en Render** (aditivo, al final de `assets/db/indices.sql`): `mes_machines.icon/image/latitude/longitude`, `mes_sensors.color`, `mes_organizations.icon/image`.
+- **Avisos de cambios** (`middleware/changeNotifier.js`, montado una vez en `index.js`): al terminar bien un POST/PUT/PATCH/DELETE de tableros, dispositivos/sensores, usuarios/roles, organizaciones o fallas se manda por WebSocket `{ typews:'change', area, scope, action, origin }` a los clientes suscritos con `{ typews:'changes', company_id, client_id }`. No lleva datos. Cabeceras opcionales del frontend: `X-Client-Id` (no se le avisa a quien hizo el cambio), `X-Change-Company`, `X-Change-Scope` (tablero abierto). No avisan: `/dashboards/data`, `/dashboards/dateRange`, `/sensors/formula/*`.
+- **WebSocket** (`services/websocket/websocket.js`): latido del servidor cada 30 s (cierra sockets muertos), responde `pong` al `{ typews:'ping' }` del navegador, y los cortes normales (`ECONNRESET`…) ya no ensucian la consola. Nuevo `notifyChange(area, payload)`.
+- `machines.js`: los listados devuelven `machine_icon`, `machine_image`, `latitude`, `longitude` y `sensor_color`; `POST /machines` y `PUT /machines/:id` los guardan (imagen: data URL png/jpeg/webp ≤ 200 000 caracteres; ubicación validada; `undefined` = no tocar, `null` = borrar). `sensors.js`: `color` en POST/PUT.
+
+## 2026-12-04 — Consola limpia y conexión a la BD más estable
+
+- **No requiere SQL en Render.**
+- `database/pool.js`: keep-alive, conexiones ociosas se sueltan a los 10 s, `pool.on('error')` y **un reintento para lecturas** (`SELECT`/`WITH`) cuando la conexión se cortó («Connection terminated unexpectedly»). Las escrituras no se reintentan.
+- SMTP (`services/email/email.js`): tiempos de espera de 10–20 s y un solo aviso corto si no conecta (antes imprimía la pila completa). Ojo: en `.env` local `SMTP_PORT=87` no es un puerto SMTP (587 o 465); no se cambió.
+- Cliente MQTT (`services/mqtt/mqtt_client.js`): avisa solo al perder y al recuperar la conexión (antes repetía «Error / Desconectado / Reintentando» cada 5 s).
+- Se quitaron `console.log` de depuración (`tokenService` imprimía el id de usuario al cerrar sesión; `sensors.js` el cuerpo de la petición; `shifts.js`).
+
+## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
+
+
+## 2026-12-04 — Tema general por usuario
+
+- **SQL: YA APLICADO en Render** (aditivo): `ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS preferences JSONB`. Al final de `assets/db/indices.sql`.
+- `PUT /preferences` (sesión): guarda `{ theme, mode: light|dark, dashboards: own|theme }` del usuario (solo claves y valores conocidos). `/login` devuelve `Preferences` (tolerante si falta la columna).
+- `services/iot/auth.js`.
+
+## 2026-12-04 — Rol Master y plantillas editables
+
+- **SQL: YA APLICADO en Render** (datos): plantilla `master` (role_id 19, todas las áreas en admin) y asignada al usuario 1. Ver `docs/bitacora-bd.md`.
+- `permissions.js`: plantilla `master` e `isMaster(access)`. `/login` y `/permissions/me` devuelven `RoleKey`.
+- `PUT /roles/:id`: un Master edita las plantillas (valen para todas las compañías, sin alcance); la de Master no se edita. Los cambios se aplican a sus usuarios en ≤ 30 s (caché) y el frontend los toma al navegar.
+- Solo un Master asigna el rol Master; a un usuario Master solo lo edita, desactiva o borra otro Master.
+- `apply-roles.js` y `migrate-user-roles.js` ya no pisan plantillas existentes (ediciones del Master); `--reset` las regresa a las del código.
+
+## 2026-12-04 — Permisos propios por usuario (rol + ajustes)
+
+- **SQL: YA APLICADO en Render** (aditivo): `ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS permissions JSONB`. Al final de `assets/db/indices.sql`.
+- `mes_users.permissions` = ajustes sobre el rol, p. ej. Integrador + `{ "dashboards": "edit" }`. NULL = solo el rol. Pueden subir o bajar un área.
+- `accessForUser`: permisos = rol (o rol viejo) con los ajustes encima; devuelve también `custom`. Login y `/permissions/me` ya traen los finales.
+- `GET /users` agrega `custom_permissions`; `POST/PUT /users` aceptan `permissions` (solo si viene). Cada ajuste ≤ el nivel de quien edita; nadie se ajusta a sí mismo.
+
+## 2026-12-04 — Roles y permisos por área, fase 4 (usuarios, histórico, alertas y migración)
+
+- **SQL: no hay DDL.** Migración de datos **APLICADA en Render** (2026-12-04, 18 usuarios; ver bitácora): `node scripts/db/migrate-user-roles.js` (prueba en seco) y `--apply` (actualiza plantillas y asigna `role_id` a quien no tiene). SuperAdmin/Admin → Administrador, Viewer → Visualizador, Andon → Andon; AccessManager se queda con el rol viejo. `mes_users.role` se conserva como rol base.
+- **Seguridad**: `DELETE /sensorData/:id` no pedía sesión; ahora pide sesión e Histórico: Administrar.
+- Usuarios: `GET /users` = Usuarios: Ver; crear, editar, activar y cerrar sesiones = Editar; borrar = Administrar. Nadie edita, desactiva ni borra a alguien con más permisos, ni da un rol base mayor que el suyo. Reglas de SuperAdmin sin cambio.
+- Alertas: atender, finalizar y ligar falla = Eventos: Editar; borrar = Administrar. Fallas: crear, editar y borrar = Mantenimiento: Editar.
+- Plantilla Andon = lo que el rol Andon ya hacía (dispositivos: editar, histórico: administrar, eventos y mantenimiento: editar); `LEGACY_MATRIX` de Andon: histórico administrar (hoy borra datos).
+
+## 2026-12-04 — Roles y permisos por área, fase 3 (roles por compañía)
+
+- **Sin SQL** (usa `mes_roles`, `mes_users.role_id` y `mes_users.dashboards` de la fase 1).
+- `services/iot/roles.js` (montado dentro de `users.js`): `GET /roles` (Usuarios: Ver) = plantillas + roles de mi compañía con número de usuarios; `POST/PUT/DELETE /roles` (Usuarios: Administrar). Las plantillas no se editan ni borran; un rol con usuarios no se borra (409).
+- Nadie da más de lo que tiene: cada área ≤ la del editor; si el editor tiene tableros limitados, el rol (o usuario) solo lleva tableros de su lista y no «todos». Los tableros de otra compañía se descartan.
+- `GET /users` agrega `role_id`, `role_name` y `dashboards`. `POST/PUT /users` aceptan `role_id` (null = rol viejo) y `dashboards` (null = los del rol) solo si vienen; nadie cambia su propio rol ni sus tableros.
+- Al editar un rol se limpia la caché de permisos; al editar un usuario, la suya.
+
+## 2026-12-04 — Roles y permisos por área, fase 2 (rutas)
+
+- **Sin SQL.**
+- `middleware/permissions.js`: `requirePermission(area, nivel)` (403 «No tienes permiso para esta acción») y `requireDashboardScope(param)` (403 «Sin acceso a este tablero»), después de `authenticateToken`. Caché de 30 s por usuario.
+- Tableros: ver = `dashboards:view` (+ alcance); crear/editar widgets, tableros, secciones, distribución y estilo = `edit`; borrar tablero, migrar/restaurar y estilo de la organización = `admin`. `byOrganizations` y `company/:id` devuelven solo los tableros del alcance (vacío sin `dashboards:view`).
+- Máquinas y sensores: crear/editar = `devices:edit`; borrar = `devices:admin`.
+- `/control/command`: con rol nuevo, Control en Editar opera siempre y en Ver solo con «Permitir a operadores»; sin rol nuevo, igual que antes.
+- Matriz del rol viejo (`LEGACY_MATRIX`) igual al menú de hoy: Viewer = tableros y control (ver); Andon = dispositivos, histórico, eventos y mantenimiento (editar); AccessManager = Viewer + usuarios (ver). Admin/SuperAdmin todo.
+- Probado en local con tokens de prueba: Andon recibe 403 en tableros, Viewer 403 al borrar tablero o máquina, SuperAdmin pasa.
+
+## 2026-12-04 — Roles y permisos por área, fase 1
+
+- **SQL: YA APLICADO en Render** (aditivo; `node scripts/db/apply-roles.js`, idempotente): tabla `mes_roles` (matriz `permissions` JSONB, alcance `dashboards INTEGER[]`, `company_id` NULL = plantilla) y columnas `mes_users.role_id` y `mes_users.dashboards`. Bloque en `assets/db/indices.sql`.
+- **Plantillas del sistema** (ids 1–6): Administrador, Administrador de tableros, Operador, Visualizador, Andon, Integrador. Áreas: `dashboards, control, devices, history, events, maintenance, manufacturing, users, api`; niveles `none < view < edit < admin`.
+- `services/iot/permissions.js`: `accessForUser` (rol nuevo si hay `role_id`; si no, el rol viejo con su plantilla equivalente), alcance = intersección rol ∩ usuario, `can()`. Tolera que la tabla o columnas no existan.
+- **`POST /login`** agrega `RoleId`, `RoleName`, `Permissions` y `Dashboards` (null = todos). Si algo falla al calcularlos, el login sigue igual que antes.
+- **`GET /permissions/me`** (con sesión): los mismos datos para refrescar sin volver a entrar.
+- Nada cambia de acceso todavía: nadie tiene `role_id` y ninguna ruta usa la matriz (fase 2).
+
+## 2026-12-04 — MQTT sobre WebSocket (`/mqtt`)
+
+- El broker propio (Aedes) también atiende en `wss://<host>/mqtt`, sobre el mismo puerto HTTP: en Render el TCP 1883 no es accesible desde fuera, así que los dispositivos no podían conectarse directo. Mismo token, topics y reglas que por TCP (`sensores/<var>/data`, `sensores/batch/<id>`, `comandos/<machine_id>/#`).
+- `websocket.js`: un solo manejador de `upgrade`; `/mqtt` va al broker (`handleWsUpgrade`) y cualquier otra ruta al WebSocket de sensores/alertas como antes.
+- `MQTT_WS_ENABLED=false` lo apaga. Mensajes de hasta 256 KB.
+- Probado en local con mqtt.js por WebSocket: token inválido rechazado, dato guardado y avisado en vivo, comando recibido, comandos de otra máquina no llegan.
+- Sin SQL.
+
+## 2026-12-04 — Icono del tablero
+
+- `settings.icon` en `/dashboardsGroup/:id/settings`: nombre tipo ionicon (`pulse-outline`; `sanitizeIcon`, máx. 40). Un PUT **sin** la clave `icon` conserva el guardado (Configuración del tablero no la manda); `icon: ''` lo quita.
+- `GET /dashboardsGroup/byOrganizations` devuelve `icon` (`settings->>'icon'`) para el menú.
+- Sin cambios de esquema (usa la columna `settings`). Datos: tablero 32 "Catálogo de widgets" (ver bitácora).
+
+## 2026-12-04 — Estilo de tablero: fondo con manchas difuminadas
+
+- `style_sanitizer.js`: nuevas propiedades solo de tablero `pagePattern` (`none` | `blobs`), `pageAccent` y `pageAccent2` (colores). Las usan las plantillas Aurora, Atardecer, Océano y Bosque del frontend.
+- Aditivo: el frontend anterior las ignora. Misma lista que `mes/src/app/widgets/widget-style.ts`. Sin SQL.
+
+## 2026-12-03 — Tableros: tema automático (claro/oscuro)
+
+- `appearance.theme` acepta `auto` (organización y tablero): el tablero sigue el modo claro/oscuro de la app.
+- `PUT /dashboardsGroup/:id/settings` acepta `styleDark`: mismas propiedades que `style`, para cuando la app está en modo oscuro (vacío = usa `style`). Los errores se reportan con prefijo `styleDark:`.
+- Aditivo: el frontend anterior ignora `styleDark` y trata `auto` como claro.
+- `services/iot/organization_dashboard_settings.js` (`sanitizeSettings`), `services/iot/dashboard_group_settings.js` (`sanitizeGroupSettings`). Sin SQL (va dentro del JSONB `settings`).
 
 ## 2026-12-03 — Render: Node 24 (`.node-version`)
 

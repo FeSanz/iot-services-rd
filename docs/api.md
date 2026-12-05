@@ -10,17 +10,50 @@ Base: `/api`. Auth: `Authorization: Bearer <JWT>` (`middleware/authenticateToken
 | POST | `/login` (devuelve token + usuario + Company.Organizations + Settings) · `/getToken` |
 | GET/POST | `/users` · PUT `/users/:user_id` · PUT `/users/:user_id/status` · DELETE `/users/:id` |
 | GET | `/force-logout/:userId` (revoca tokens en memoria) · `/userNumber` |
+| GET | `/permissions/me` → `{ RoleId, RoleKey, RoleName, Permissions, Dashboards }` (2026-12-04; el frontend lo pide al navegar, máx. 1/min) |
+| PUT | `/preferences` → guarda el tema del usuario `{ preferences: { theme, mode, dashboards } }`; `/login` lo devuelve en `Preferences` (2026-12-04) |
 
 `PUT /users/:user_id`: si `password` llega vacío (o igual al guardado) se conserva la actual (2026-12-03).
 
 Permisos (2026-12-03): `GET /users` → Admin, SuperAdmin, AccessManager (solo su compañía; `password` siempre `''`). `POST/PUT/DELETE /users*` → Admin, SuperAdmin (solo SuperAdmin asigna/edita SuperAdmin; no a sí mismo: rol, desactivar, eliminar). `GET /force-logout/:id` → Admin/SuperAdmin. `POST /getToken` → solo sin SuperAdmin (configuración inicial). `POST /companies` → configuración inicial o SuperAdmin. Login: 429 tras 8 intentos fallidos (15 min).
 
+**Roles por área (fase 1, 2026-12-04, `services/iot/permissions.js`)**: `/login` agrega `RoleId`, `RoleName`, `Permissions` (`{ dashboards, control, devices, history, events, maintenance, manufacturing, users, api }` con `none|view|edit|admin`) y `Dashboards` (null = todos; lista de `dashboard_group_id`). Sin `mes_users.role_id` se usa el rol viejo: SuperAdmin/Admin → Administrador, Viewer/AccessManager → Visualizador, Andon → Andon. Desde la fase 2 las rutas de abajo revisan la matriz.
+
+**Roles (fase 3, 2026-12-04, `services/iot/roles.js`)**:
+
+| Método | Ruta | Uso |
+|---|---|---|
+| GET | `/roles` | `{ areas, levels, items: [{ role_id, company_id, key, name, description, permissions, dashboards, is_system, users }] }` (Usuarios: Ver) |
+| POST | `/roles` | `{ name, description?, permissions, dashboards? }` → rol de mi compañía (Usuarios: Administrar). 409 nombre repetido |
+| PUT | `/roles/:id` | igual que POST; roles propios, o plantillas si eres **Master** (aplica a todas las compañías; sin alcance de tableros). La plantilla Master no se edita. Solo un Master da el rol Master o edita a un usuario Master |
+| DELETE | `/roles/:id` | solo roles propios sin usuarios (409 si tiene) |
+
+**Ajustes por usuario (2026-12-04)**: `POST/PUT /users` con `permissions: { área: nivel }` (o null) se guardan en `mes_users.permissions` y se aplican sobre el rol. `GET /users` los devuelve en `custom_permissions`.
+
+**Fase 4**: `GET /users` Usuarios: Ver · `POST/PUT /users*`, `/force-logout` Editar · `DELETE /users/:id` Administrar · `DELETE /sensorData/:id` Histórico: Administrar (antes sin sesión) · `PUT /alerts/:id/attend|repair|failure` Eventos: Editar · `DELETE /alerts/:id` Eventos: Administrar · `POST/PUT/DELETE /failures*` Mantenimiento: Editar. 403 «Ese usuario tiene más permisos que tú» al tocar a alguien con más permisos.
+
+`POST/PUT /users`: `role_id` y `dashboards` opcionales. 403 si el rol o los tableros superan los del editor.
+
+**Permisos por ruta (fase 2, 2026-12-04, `middleware/permissions.js`)**: 403 sin el nivel.
+
+| Rutas | Nivel |
+|---|---|
+| `GET /dashboards/group/:groupId`, `GET /dashboardsGroup/:id/settings`, `GET` secciones y migración | `dashboards:view` + alcance |
+| `POST/PUT /dashboards*`, `POST/PUT /dashboardsGroup*`, layout, secciones, duplicar/importar, `PUT …/settings` | `dashboards:edit` (+ alcance si lleva tablero) |
+| `DELETE /dashboardsGroup/:id`, migrar/restaurar, `PUT` estilo de la organización | `dashboards:admin` |
+| `POST/PUT /machines*`, `POST/PUT /sensors*` | `devices:edit` |
+| `DELETE /machines/:id`, `DELETE /sensors/:id` | `devices:admin` |
+| `POST /control/command` | `control:edit`, o `control:view` + «Permitir a operadores» (sin rol nuevo: como antes) |
+
+Las listas de tableros (`byOrganizations`, `company/:id`) solo traen los del alcance.
+
 ### Organizaciones de la compañía — `org_admin.js` (SuperAdmin, 2026-12-03)
 | Método | Ruta | Notas |
 |---|---|---|
 | GET | `/admin/company` | Compañía del usuario con la misma forma que en el login (`Organizations`, `Settings`); sirve para refrescar la sesión. Cualquier usuario autenticado. |
-| GET | `/admin/organizations` | Organizaciones de la compañía con `UserIds` (miembros). |
-| POST | `/admin/organizations` | `{code, name, location?, work_method?: 'PROCESOS'\|'DISCRETA', user_ids?}` → 201 `{organization_id, user_ids}`. Liga al creador. Código repetido → 409. Solo liga usuarios de la misma compañía. |
+| GET | `/admin/organizations` | Organizaciones de la compañía con `UserIds` (miembros), `Icon`, `Image` y `Coordinates`. |
+| POST | `/admin/organizations` | `{code, name, location?, work_method?: 'PROCESOS'\|'DISCRETA', user_ids?, icon?, image?}` → 201 `{organization_id, user_ids}`. Liga al creador. Código repetido → 409. Solo liga usuarios de la misma compañía. |
+| PUT | `/admin/organizations/:id` | `{name?, location?, work_method?, icon?, image?}` (2026-12-05). `icon` = nombre de ionicon; `image` = data URL png/jpeg/webp ≤ 200 000 caracteres (`null` la quita). 404 si no es de la compañía. |
 | PUT | `/admin/organizations/:id/members` | `{user_ids}` reemplaza los miembros. Nunca quita al SuperAdmin que edita ni a quien solo tiene esa organización (`kept_only_org`). |
 
 Otros roles → 403. La compañía del usuario = la de sus organizaciones (la menor si hay varias).
@@ -32,6 +65,9 @@ Otros roles → 403. La compañía del usuario = la de sus organizaciones (la me
 | GET | `/machinesAndSensors/:userId`, `/machinesAndSensorsByCompany/:companyId`, `/machinesAndSensorsByOrganizations?organizations=`, `/machinesAndSensorsByOrganization`, `/machinesAndSensorsLastValues`, `/sensorHistory` |
 | POST/PUT/DELETE | `/machines`, `/machines/:id`, PUT `/updateMachineStatus/:id` |
 | GET/POST/PUT/DELETE | `/sensors/:machineId`, POST `/sensors/:machine_id`, `/sensors/:id` |
+| POST | `/sensors/formula/test` `{ formula, value, prev?, vars? }` → `{ ok, value }` o `{ ok: false, error }` (mismo motor que la ingesta, `lib/formula.js`). GET `/sensors/formula/functions` → nombres de funciones |
+
+**Apariencia y ubicación (2026-12-04).** `POST /machines` y `PUT /machines/:id` aceptan `machine_icon` (nombre de icono), `machine_image` (data URL png/jpeg/webp, máx. 200 000 caracteres), `latitude` y `longitude`; cada sensor acepta `sensor_color` (`#rrggbb` o `null` = color del tema). Los listados `machinesAndSensors*` los devuelven.
 
 ## Datos de sensor — `sensor_data.js` (activo), `sensor_data_original.js` (legado, no montado)
 | Método | Ruta | Notas |
@@ -43,6 +79,8 @@ Otros roles → 403. La compañía del usuario = la de sus organizaciones (la me
 | POST | `/sensorData` `{token, sensor_var, value, comment}` · `/sensorsData` (lote) | Ingesta → `handlers/sensor_data_handler.js` |
 | DELETE | `/sensorData/:id` | |
 | GET | `/sensorsData/export?type=excel|pdf&sensor=&start=&end=&period=&aggregation=` | `exportEndpoints.js` |
+| GET 🔓 | `/sensorsData/stats?sensors=1,2&start=ISO&end=ISO` | `history_report.js`. Por sensor: `count,min,max,avg,stddev,first,last,first_time,last_time` + nombre, color, icono y dispositivo. Permiso `history:view`. Máx. 24 sensores |
+| GET 🔓 | `/sensorsData/exportMulti?sensors=&start=&end=[&period=&aggregation=][&tz=-360]` | Excel de varios sensores: «Resumen» + «Datos» (pivote por lapso con `period`; lecturas sin agrupar si no, tope 200 000). `tz` = minutos respecto a UTC para que las fechas salgan en hora local |
 
 ## Dashboards — `dashboards.js`, `dashboardGroups.js`, `dashboard_data.js`
 Ver tabla en `mes/docs/dashboards-actual.md`. `mes_dashboards` = widget, `mes_dashboards_group` = dashboard. Las respuestas con `existError` ahora también traen `errorsExistFlag` (mismo valor).
@@ -130,6 +168,18 @@ GET/POST `/events/rules`, GET/PUT/DELETE `/events/rules/:event_id`, PATCH `.../s
 - `/mqtt/status` (con sesión), POST `/mqtt/publish` (`mqtt_routes.js`, solo SuperAdmin; `MQTT_PUBLISH_OPEN=true` lo abre como antes).
 - **Cliente** (`mqtt/mqtt_client.js`): conecta al broker de `mes_settings` (type `MQTT`). Topics `mes/+/erp/woCompleted`, `mes/+/iot/sensorData`, `mes/+/iot/sensorsData`; responde en `.../response`.
 - **Broker propio** (`iot/mqtt_broker.js`, Aedes TCP `MQTT_BROKER_PORT` o 1883): auth por `mes_machines.token`, reusa los mismos handlers.
+- **MQTT sobre WebSocket** (2026-12-04): el mismo broker en `wss://<host>/mqtt` (local `ws://localhost:3000/mqtt`), sobre el puerto HTTP de la app. Es la vía para dispositivos cuando el hosting solo publica HTTP/HTTPS (Render: el 1883 no es accesible desde fuera). Subprotocolo `mqtt`, mensajes de hasta 256 KB, `MQTT_WS_ENABLED=false` lo apaga. `websocket.js` manda el `upgrade` de `/mqtt` al broker; cualquier otra ruta sigue siendo el WebSocket de sensores/alertas.
+
+### Dispositivo (TCP o WebSocket, mismas reglas)
+| Qué | Cómo |
+|---|---|
+| Conectar | usuario = token de la máquina (`mes_machines.token`; si el firmware solo manda contraseña, va ahí). Token inválido → CONNACK 4 |
+| Enviar un dato | publicar en `sensores/<var>/data` → `{"value": 12.3, "comment": "opcional"}` (`var` = `mes_sensors.var` de un sensor de esa máquina) |
+| Enviar varios | publicar en `sensores/batch/<cualquier id>` → `{"items": [{"sensor_var": "temp", "value": 21.5}, …]}` (mismo cuerpo que `POST /sensorsData`) |
+| Recibir comandos | suscribirse a `comandos/<machine_id>/#` (solo los de su máquina; otra máquina = suscripción negada) → `{"value", "command_id", "sensor_id", "ts"}` |
+| Confirmar un comando | por ahora, publicar el nuevo estado como dato del sensor (`sensores/<var>/data`) |
+
+Ejemplo (mqtt.js): `mqtt.connect('wss://iot-services-rd-ww45.onrender.com/mqtt', { username: TOKEN })`. En ESP32: cliente MQTT de ESP-IDF con `uri = "wss://…/mqtt"` (PubSubClient no soporta WebSocket).
 
 ## Control de equipos (`control.js`) — widgets Interruptor, Botón y Deslizador
 | Método | Ruta | Uso |
@@ -144,6 +194,26 @@ GET/POST `/events/rules`, GET/PUT/DELETE `/events/rules/:event_id`, PATCH `.../s
   3. Aplicar y **reportar el nuevo estado** como lectura normal del mismo sensor (`sensores/<var>/data` o `POST /sensorData`). El widget marca "Confirmado" cuando la lectura llega con el valor enviado (espera 10 s).
 - Un equipo no puede suscribirse a comandos de otra máquina ni publicar en `comandos/`.
 
+## Correos y contraseñas por enlace — 2026-12-05
+Detalle en [correos-y-acceso.md](correos-y-acceso.md).
+
+| Ruta | Sesión | Qué hace |
+|---|---|---|
+| `POST /auth/forgot-password` `{ email }` | No | Manda el enlace (60 min). Siempre responde igual. 429 si se abusa. |
+| `GET /auth/reset-password/:token` | No | `{ kind: reset|invite, name, email, minLength }` o 404 si venció/se usó. |
+| `POST /auth/reset-password` `{ token, password }` | No | Guarda la contraseña (base64 como en el login; mínimo 8). |
+| `POST /users` sin `password` | Sí (`users` editar) | Crea el usuario y manda invitación (72 h). Responde `invited: true|false`. |
+| `POST /users/:id/invite` | Sí (`users` editar) | Reenvía el enlace. |
+| `GET /email-templates` | Sí (`users` admin) | Redacción vigente de cada plantilla, variables y si está cambiada. |
+| `PUT /email-templates/:key` | Sí (`users` admin) | Guarda `{ subject, title, body, button, accent }` (vacío = omisión). |
+| `DELETE /email-templates/:key` | Sí (`users` admin) | Vuelve a la de omisión. |
+| `POST /email-templates/:key/preview` | Sí (`users` admin) | HTML con datos de ejemplo; `{ send: true }` la manda a tu correo. |
+
+## KPIs de paros (`kpis.js`) — 2026-12-05
+`GET /kpis/summary` (sesión). Parámetros: `organization` (obligatorio, debe ser del usuario), `start` y `end` (ISO; máximo 400 días), `machines` (ids separados por coma; vacío = todas), `tz` (minutos al oeste de UTC, p. ej. `360`, para alinear días), `bucket` (`hour`·`day`·`week`·`month`; por omisión según el rango).
+
+Respuesta: `period {start,end,bucket}`, `total` (disponibilidad, paros, minutos de paro programado y no programado, `mtbf_min`, `mttr_min`, `mtta_min`, `oee/performance/quality = null`), `machines[]` (lo mismo por máquina + `timeline` de tramos `{s,e,k:'down'|'planned',name,open}`), `failures[]`, `areas[]`, `types[]`, `trend[]` (`{t, availability, down_min, planned_min, stops}`) y `notes`. Cálculo en `lib/kpis.js`. Solo lectura.
+
 ## WebSocket (`services/websocket/websocket.js`)
 Mismo servidor HTTP. El cliente envía `{ typews, ... }`:
 | typews | Campo | Función de envío |
@@ -155,6 +225,13 @@ Mismo servidor HTTP. El cliente envía `{ typews, ... }`:
 | `workorders-new` / `workorders-advance` | `organization_id` | `notifyNewWorkOrders` / `notifyWorkOrdersAdvance` |
 
 
+### Cambios de configuración en vivo (2026-12-04)
+
+- Suscripción: `{ "typews": "changes", "company_id": 1, "client_id": "<id de la pestaña>" }`.
+- Aviso: `{ "typews": "change", "area": "dashboards|devices|users|organizations|failures", "scope": "<id del tablero o null>", "action": "new|update|delete", "origin": "<client_id que lo hizo>" }`. Solo dice qué cambió; el cliente vuelve a pedir los datos por HTTP.
+- Lo emite `middleware/changeNotifier.js` según la ruta. El frontend manda `X-Client-Id`, `X-Change-Company` y, dentro de un tablero, `X-Change-Scope`.
+- Latido: el servidor hace `ping` cada 30 s y contesta `{"typews":"pong"}` a `{"typews":"ping"}`.
+
 ## Duplicar / importar tableros (`dashboard_transfer.js`)
 
 | Método | Ruta | Body | Respuesta |
@@ -164,6 +241,10 @@ Mismo servidor HTTP. El cliente envía `{ typews, ... }`:
 
 Ambos: JWT + pertenecer a la organización del tablero; 404 si no existe, 403 sin acceso. Transacción (todo o nada).
 
+
+> 2026-12-04: `style`/`styleDark` del tablero aceptan `pagePattern` (`none` | `blobs`), `pageAccent` y `pageAccent2` (fondo con manchas difuminadas).
+> 2026-12-03: `settings` también acepta `styleDark` (mismas claves que `style`; se usa con la app en modo oscuro, vacío = `style`) y `appearance.theme = 'auto'` (también en `/organizations/:id/dashboard-settings`).
+> 2026-12-04: `settings.icon` (ionicon, p. ej. `flash-outline`) identifica el tablero en el menú; si el PUT no trae `icon` se conserva el guardado. `byOrganizations` incluye `icon` en cada grupo.
 
 > 2026-12-03: `settings` de `/dashboardsGroup/:id/settings` acepta también `view: { density, refreshSec, fit }` (valores en `sanitizeView`; `fit`: `screen` | `fixed`). Desde la misma fecha también `zoom` (50–150, múltiplo de 5; 100 = por defecto, no se guarda).
 
@@ -191,3 +272,5 @@ Ambos: JWT + pertenecer a la organización del tablero; 404 si no existe, 403 si
 Migrar respalda las filas completas de los widgets en `mes_dashboard_backups` y guarda `parameters.layout`; restaurar regresa `parameters`, `col_size`, `index` y `section_id` (no borra widgets nuevos ni recrea borrados).
 
 > 2026-12-03: `GET /dashboards/group/:id` devuelve además `section_id` en cada widget (columna nueva). Duplicar copia secciones y versión.
+
+> 2026-12-04: los sensores llevan `formula` y `formula_enabled` (GET `machinesAndSensors*`, POST `/sensors/:machine_id`, PUT `/machines/:id`, PUT `/sensors/:id`). La fórmula se aplica al recibir el dato (HTTP y MQTT) solo si está habilitada; puede usar `sensor_value`/`x`, `prev` y las variables de otros sensores del mismo dispositivo. `PUT /machines/:id` responde 400 si una fórmula habilitada no es válida o hay variables repetidas, y acepta `organization_id`.

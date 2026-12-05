@@ -12,6 +12,7 @@
 const express = require('express');
 const router = express.Router();
 const authenticateToken = require('../../middleware/authenticateToken');
+const { requirePermission } = require('../../middleware/permissions');
 const pool = require('../../database/pool');
 
 const EDIT_ROLES = ['Admin', 'SuperAdmin'];
@@ -22,7 +23,8 @@ const HEX = /^#[0-9a-fA-F]{3,8}$/;
 function sanitizeSettings(input) {
     const s = input && typeof input === 'object' ? input : {};
     const out = {};
-    if (s.theme === 'light' || s.theme === 'dark') out.theme = s.theme;
+    // 'auto' (2026-12-03): según el modo claro/oscuro de la app.
+    if (s.theme === 'light' || s.theme === 'dark' || s.theme === 'auto') out.theme = s.theme;
     if (typeof s.dashboardBg === 'string' && (s.dashboardBg === '' || HEX.test(s.dashboardBg))) out.dashboardBg = s.dashboardBg;
     if (typeof s.widgetBg === 'string' && (s.widgetBg === '' || HEX.test(s.widgetBg))) out.widgetBg = s.widgetBg;
     const r = Number(s.cardRadius);
@@ -56,12 +58,12 @@ router.get('/organizations/:id/dashboard-settings', authenticateToken, async (re
     }
 });
 
-router.put('/organizations/:id/dashboard-settings', authenticateToken, async (req, res) => {
+router.put('/organizations/:id/dashboard-settings', authenticateToken, requirePermission('dashboards', 'admin'), async (req, res) => {
     const userId = req.user?.user_id || req.user?.userId;
     const orgId = parseId(req.params.id);
     if (!userId) return res.status(401).json({ errorsExistFlag: true, message: 'Token sin usuario' });
     if (orgId === null) return res.status(400).json({ errorsExistFlag: true, message: 'Organización inválida' });
-    if (!EDIT_ROLES.includes(req.user?.role)) return res.status(403).json({ errorsExistFlag: true, message: 'Solo administradores pueden cambiar la apariencia' });
+    // Rol: requirePermission en la ruta (con roles viejos = Admin/SuperAdmin, como antes).
     const settings = sanitizeSettings(req.body?.settings);
     try {
         if (!(await hasOrgAccess(userId, orgId))) return res.status(403).json({ errorsExistFlag: true, message: 'Sin acceso a la organización' });

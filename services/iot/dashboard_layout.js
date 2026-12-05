@@ -14,6 +14,7 @@
 const express = require('express');
 const router = express.Router();
 const authenticateToken = require('../../middleware/authenticateToken');
+const { requirePermission } = require('../../middleware/permissions');
 const pool = require('../../database/pool');
 
 const COLS = 12;
@@ -35,7 +36,7 @@ function normalizeItem(item) {
     return { dashboard_id: id, x: clamp(x, 0, COLS - ww), y: clamp(y, 0, MAX_Y), w: ww, h: clamp(h, 1, MAX_H) };
 }
 
-router.put('/dashboards/layout', authenticateToken, async (req, res) => {
+router.put('/dashboards/layout', authenticateToken, requirePermission('dashboards', 'edit'), async (req, res) => {
     const userId = req.user?.user_id || req.user?.userId;
     const groupId = toInt(req.body?.dashboard_group_id);
     const rawItems = req.body?.items;

@@ -29,6 +29,10 @@ const STYLE_SPEC = {
     pageBg: { type: 'color', scope: 'dashboard' },
     pageBg2: { type: 'color', scope: 'dashboard' },
     pageAngle: { type: 'number', min: 0, max: 360, scope: 'dashboard' },
+    // fondo con manchas difuminadas (2026-12-03)
+    pagePattern: { type: 'enum', values: ['none', 'blobs'], scope: 'dashboard' },
+    pageAccent: { type: 'color', scope: 'dashboard' },
+    pageAccent2: { type: 'color', scope: 'dashboard' },
 };
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;

@@ -4,6 +4,8 @@ const router = express.Router();
 const pool = require('../../database/pool');
 const { verifyPassword, hashPassword } = require('../../lib/passwords');
 const { isSetupMode } = require('../../middleware/roles');
+const authenticateToken = require('../../middleware/authenticateToken');
+const { accessForUser } = require('./permissions');
 
 // Límite de intentos fallidos de login (en memoria, por correo + IP): 8 fallos → 15 min de espera. 2026-12-03.
 const MAX_FAILS = 8;
@@ -120,6 +122,13 @@ router.post('/login', async (req, res) => {
         `, [user.user_id]);
 
         const token = generateToken(user); // ✅ Generar el token
+        // Permisos por área y alcance de tableros (fase 1 de roles, 2026-12-04). Si falla, el login sigue como antes.
+        let access = null;
+        try { access = await accessForUser(user.user_id, user.role); } catch (e) { console.error('Permisos del usuario:', e.message); }
+        // Tema general del usuario (2026-12-04). Tolerante: sin la columna, el login sigue igual.
+        let preferences = null;
+        try { preferences = (await pool.query('SELECT preferences FROM mes_users WHERE user_id = $1', [user.user_id])).rows[0]?.preferences || null; }
+        catch (e) { if (e.code !== '42703') console.error('Preferencias del usuario:', e.message); }
 
         return res.json({
             errorsExistFlag: false,
@@ -131,7 +140,9 @@ router.post('/login', async (req, res) => {
                 Name: user.name,
                 Type: user.type,
                 Level: user.level,
-                Company: company.rows[0]
+                Company: company.rows[0],
+                Preferences: preferences,
+                ...(access ? { RoleId: access.roleId, RoleKey: access.roleKey, RoleName: access.roleName, Permissions: access.permissions, Dashboards: access.dashboards } : {})
             }
         });
     } catch (error) {
@@ -140,6 +151,41 @@ router.post('/login', async (req, res) => {
     }
 });
 
+
+/** Permisos vigentes del usuario de la sesión (para refrescar sin volver a entrar). 2026-12-04. */
+router.get('/permissions/me', authenticateToken, async (req, res) => {
+    try {
+        const a = await accessForUser(req.user.user_id, req.user.role);
+        res.json({ errorsExistFlag: false, message: 'OK', items: { RoleId: a.roleId, RoleKey: a.roleKey, RoleName: a.roleName, Permissions: a.permissions, Dashboards: a.dashboards } });
+    } catch (e) {
+        console.error('permissions/me:', e.message);
+        res.status(500).json({ errorsExistFlag: true, message: 'Error en el servidor' });
+    }
+});
+
+/** Preferencias de apariencia: solo claves y valores conocidos. */
+function cleanPreferences(raw) {
+    const p = raw && typeof raw === 'object' ? raw : {};
+    const out = {};
+    if (typeof p.theme === 'string' && /^[a-z0-9_-]{1,30}$/.test(p.theme)) out.theme = p.theme;
+    if (p.mode === 'light' || p.mode === 'dark') out.mode = p.mode;
+    if (p.dashboards === 'own' || p.dashboards === 'theme') out.dashboards = p.dashboards;
+    return out;
+}
+
+/** Guarda el tema general del usuario de la sesión (plantilla, claro/oscuro, tableros). 2026-12-04. */
+router.put('/preferences', authenticateToken, async (req, res) => {
+    try {
+        const prefs = cleanPreferences(req.body && req.body.preferences);
+        if (!req.user || !Number(req.user.user_id)) return res.status(403).json({ errorsExistFlag: true, message: 'Sin usuario' });
+        await pool.query('UPDATE mes_users SET preferences = $1 WHERE user_id = $2', [JSON.stringify(prefs), req.user.user_id]);
+        res.json({ errorsExistFlag: false, message: 'OK', items: prefs });
+    } catch (e) {
+        if (e.code === '42703') return res.status(503).json({ errorsExistFlag: true, message: 'Falta la columna preferences' });
+        console.error('PUT /preferences:', e.message);
+        res.status(500).json({ errorsExistFlag: true, message: 'Error en el servidor' });
+    }
+});
 
 // Token temporal SOLO para la configuración inicial (cuando aún no hay ningún SuperAdmin). 2026-12-03.
 router.post('/getToken', async (req, res) => {

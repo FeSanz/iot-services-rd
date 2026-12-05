@@ -23,16 +23,22 @@ app.use(cors());
 // Imágenes de widgets: antes de express.json() global porque su POST usa un límite de 4 MB
 app.use('/api', require('./services/iot/assets'));
 app.use(express.json());
+// Avisa por WebSocket los cambios de configuración (tableros, dispositivos, usuarios…) a los demás clientes
+app.use('/api', require('./middleware/changeNotifier'));
 
 app.use('/api', require('./services/iot/auth'));
 app.use('/api', require('./services/iot/users'));
 app.use('/api', require('./services/iot/org_admin')); // /admin/company | /admin/organizations (SuperAdmin)
+app.use('/api', require('./services/iot/kpis')); // /kpis/summary (disponibilidad, MTBF, MTTR, MTTA por organización)
+app.use('/api', require('./services/iot/password_reset')); // /auth/forgot-password, /auth/reset-password
+app.use('/api', require('./services/iot/email_templates')); // redacción de correos por compañía
 
 app.use('/api', require('./services/iot/machines'));
 app.use('/api', require('./services/iot/sensor_data'));
 app.use('/api', require('./services/iot/sensors'));
 
 app.use('/api', require('./services/iot/alerts'));
+app.use('/api', require('./services/iot/events'));
 app.use('/api', require('./services/iot/failtures'));
 app.use('/api', require('./services/iot/notifications'));
 
@@ -65,6 +71,7 @@ app.use('/api', require('./services/fusion/codes.js') );
 app.use('/api', require('./services/mqtt/mqtt_routes'));
 app.use('/api', require('./services/iot/control')); // /control/command | /control/commands (widgets de control)
 
+app.use('/api', require('./services/iot/history_report')); // /sensorsData/stats | /sensorsData/exportMulti (varios sensores)
 app.use('/api', require('./services/iot/exportEndpoints'));
 
 app.use('/api', require('./services/ai/router'));

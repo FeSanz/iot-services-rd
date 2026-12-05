@@ -1,14 +1,7 @@
 const pool = require('../../database/pool');
 const { notifySensorData } = require('../websocket/websocket');
-const { evaluate, create, all } = require('mathjs');
-const math = create(all);
-
-// Registramos el 'map' globalmente al iniciar el servidor
-math.import({
-    map: (x, in_min, in_max, out_min, out_max) => {
-        return (x - in_min) * (out_max - out_min) / (in_max - in_min) + out_min;
-    }
-}, { override: true });
+const { evaluateSensorRules } = require('./rule_engine');
+const { applySensorFormula } = require('./sensor_formula');
 
 async function sensorDataHandler(data) {
     const { token, sensor_var, value, comment } = data;
@@ -22,7 +15,7 @@ async function sensorDataHandler(data) {
     }
 
     const sensorResult = await pool.query(
-        `SELECT s.sensor_id
+        `SELECT s.sensor_id, s.machine_id, s.var, s.formula, s.formula_enabled
          FROM mes_sensors s
          JOIN mes_machines m ON s.machine_id = m.machine_id
          WHERE m.token = $1 AND s.var = $2
@@ -39,12 +32,14 @@ async function sensorDataHandler(data) {
     }
 
     const sensorId = sensorResult.rows[0].sensor_id;
+    // Misma fórmula que en el envío de varios valores (antes este camino la ignoraba)
+    const finalValue = await applySensorFormula(pool, sensorResult.rows[0], value);
 
     const result = await pool.query(
         `INSERT INTO mes_sensor_data (sensor_id, value, comment)
          VALUES ($1, $2, $3)
          RETURNING *`,
-        [sensorId, value, comment || '']
+        [sensorId, finalValue, comment || '']
     );
 
     const payload = {
@@ -55,6 +50,12 @@ async function sensorDataHandler(data) {
     };
 
     notifySensorData(sensorId, { data: payload });
+
+    try {
+        await evaluateSensorRules(sensorId);
+    } catch (err) {
+        console.error('[EVENTS] Error evaluando reglas para el sensor', sensorId, err);
+    }
 
     return {
         success: true,
@@ -96,14 +97,19 @@ async function sensorsDataHandler(data) {
 
         const machine_id = machineResult.rows[0].machine_id;
         const results = [];
+        const touchedSensorIds = [];
+
+        // Valores del mismo envío: una fórmula puede usar otras variables del dispositivo
+        const batchVars = {};
+        for (const it of items) { const n = Number(it && it.value); if (it && it.sensor_var && Number.isFinite(n)) batchVars[it.sensor_var] = n; }
 
         for (const { sensor_var, value } of items) {
             let sensor_id;
-            let formula = null;
+            let sensorRow = null;
 
             // 1. Buscamos el ID y la fórmula en un solo paso
             const sensorQuery = await client.query(`
-        SELECT sensor_id, formula FROM mes_sensors
+        SELECT sensor_id, machine_id, var, formula, formula_enabled FROM mes_sensors
         WHERE machine_id = $1 AND var = $2
         LIMIT 1`,
                 [machine_id, sensor_var]
@@ -120,23 +126,11 @@ async function sensorsDataHandler(data) {
                 results.push({ sensor_var, status: 'Sensor creado automáticamente' });
             } else {
                 sensor_id = sensorQuery.rows[0].sensor_id;
-                formula = sensorQuery.rows[0].formula;
+                sensorRow = sensorQuery.rows[0];
             }
 
-            // 2. Aplicamos la fórmula si existe
-            let valorFinal = value;
-            if (formula && formula.trim() !== '') {
-                try {
-                    // Reemplazamos 'sensor_value' por el valor recibido
-                    // Usamos un regex global para asegurar el reemplazo
-                    const expression = formula.replace(/sensor_value/g, value.toString());
-                    valorFinal = math.evaluate(expression);
-                } catch (e) {
-                    console.error(`Error evaluando fórmula para sensor ${sensor_var}:`, e);
-                    // Si hay error en la fórmula, guardamos el original
-                    valorFinal = value;
-                }
-            }
+            // 2. Aplicamos la fórmula si existe y está habilitada (lib/formula.js)
+            const valorFinal = sensorRow ? await applySensorFormula(client, sensorRow, value, batchVars) : value;
 
             // 3. Insertamos el valor calculado
             const insertResult = await client.query(`
@@ -154,10 +148,21 @@ async function sensorsDataHandler(data) {
             };
 
             notifySensorData(sensor_id, { data: payload });
+            touchedSensorIds.push(sensor_id);
             results.push({ sensor_var, status: 'OK' });
         }
 
         await client.query('COMMIT');
+
+        // Se evalúa después del COMMIT (fuera de la transacción) para no bloquear
+        // el pool con las consultas adicionales que hace el motor de reglas.
+        for (const sensor_id of touchedSensorIds) {
+            try {
+                await evaluateSensorRules(sensor_id);
+            } catch (err) {
+                console.error('[EVENTS] Error evaluando reglas para el sensor', sensor_id, err);
+            }
+        }
 
         return {
             success: true,

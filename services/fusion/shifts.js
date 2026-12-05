@@ -25,7 +25,6 @@ router.post('/shifts', authenticateToken, async (req, res) => {
         const { OrganizationId, items } = req.body;
         const payload = items || [];
 
-        console.log(OrganizationId);
         // Validaciones
         if (!OrganizationId) {
             return res.status(400).json({

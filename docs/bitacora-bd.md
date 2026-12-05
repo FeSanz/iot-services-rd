@@ -10,6 +10,41 @@ Reglas: solo DDL aditivo sin confirmación; nada destructivo sin preguntar; cada
 
 ## 2026-12-03
 
+### DATOS — Mapas de calor en Planta Demo (historia simulada + 3 widgets)
+- `INSERT INTO mes_sensor_data (sensor_id, value, comment, date_time)` con `generate_series` cada 10 min del 2026-11-26 06:00 UTC al 2026-12-04 01:20 UTC: 1125 lecturas por sensor (2250 en total), `comment = 'historia simulada (heatgrid)'`.
+  - Sensor 298 (Ambiente): 25 ± 6 °C con ciclo diario.
+  - Sensor 289 (Sellado): ~172 °C de 6 a 22 h (hora de México), ~128 °C el resto.
+  - Quitar: `DELETE FROM mes_sensor_data WHERE comment = 'historia simulada (heatgrid)'`.
+- `INSERT INTO mes_dashboards` (script temporal `addheat.js`, en una transacción) de widgets `heatgrid`, ventana 7 días:
+  - 358 en el tablero 30 (sellado, 12 × 8, abajo);
+  - 359 y 360 en el tablero 31 (sellado y ambiente, 6 × 6 cada uno).
+  - Quitar: `DELETE FROM mes_dashboards WHERE dashboard_id IN (358, 359, 360)`.
+
+### DATOS — Tema claro/oscuro: tablero 30 y copia compacta (tablero 31)
+- Tablero 30: `UPDATE mes_dashboards_group SET settings = …` con `jsonb_set`:
+  - `styleDark` = el `style` oscuro anterior (entrada de abajo);
+  - `style` = colores claros del tema *Noche* (página `#eef3f9` → `#e3ebf5`, tarjetas `#ffffff` → `#f7faff`, texto `#0f172a`, borde 1 px `#0891b233`; mismo radio, fuente y título);
+  - `appearance.theme` = `auto`.
+  - Revertir: `style` = `styleDark`, quitar `styleDark` y poner `theme` = `dark`.
+- Tablero 31 "Monitoreo de planta (compacto)", org 15 (script temporal `copy30.js`, en una transacción):
+  - `INSERT INTO mes_dashboards_group (…, settings)` copiando nombre/organización/creador del 30; `index` = máximo + 1.
+  - `settings`: tema *Limpio* (sin bordes; claro `#f3f5f9`/`#ffffff`, oscuro `#111318`/`#1b1e26`), `theme auto`, `headerStyle none`, `cardRadius 14`, `view.density compact`.
+  - 21 `INSERT INTO mes_dashboards` (337–357) copiando los widgets 316–336 con `parameters.layout` más pequeño (fichas de 2 columnas, 6 por fila; alto total 29 filas, antes 40) y `parameters.dashboard_id` = id nuevo.
+  - Después, `UPDATE` de `layout.y/h` en 15 widgets: los separadores con 1 fila se iban al final (mínimo 2).
+  - Para quitarlo: `DELETE FROM mes_dashboards WHERE dashboard_group_id = 31`, luego el grupo 31.
+- Los valores también los acepta el backend: `appearance.theme = 'auto'` y `settings.styleDark` (validado igual que `style`). Sin cambios de esquema.
+
+### DATOS — Tablero 30: estilo propio sin toolbar de color
+- `UPDATE mes_dashboards_group SET settings = … WHERE dashboard_group_id = 30`. Antes: `{"view":{},"style":{},"appearance":{}}`.
+- `appearance`: `theme dark`, `headerStyle none` (sin barra de color), `titleAlign left`, `cardRadius 18`.
+- `style` (validado con `style_sanitizer.js`, sin errores):
+  - página: degradado `#0a0f1a` → `#101a2c` a 160°;
+  - tarjetas: degradado `#131c2e` → `#0e1524`;
+  - texto `#e8eef8`, secundario `#8b9ab3`;
+  - encabezado transparente con texto `#9fb3d1`;
+  - borde 1 px `#22d3ee33`, radio 18, sombra suave, fuente redondeada, título 13 px / 700, relleno 12.
+- Para revertir: poner otra vez el valor de "Antes" (o cambiarlo desde *Configuración del tablero*).
+
 ### DATOS — Planta Demo (organización de prueba) y tablero de referencia
 Scripts temporales `seed_org.js`, `seed_dash.js` y `q.js` (scratchpad), cada uno en una transacción:
 - `INSERT INTO mes_organizations (company_id 1, code 'DEMO', name 'Planta Demo (prueba)', location 'Simulador', work_method 'PROCESOS')` → organización **15**.
@@ -226,7 +261,157 @@ SELECT max(date_time) FROM mes_sensor_data WHERE sensor_id = ANY($1::int[]);
 ```
 Más las consultas internas (solo SELECT) de `GET sensorData/:id`, `sensorsData`, `sensorsLatest`, `sensorsDataHM` y `POST dashboards/data`, llamadas para comparar respuestas. Resultado: respuestas idénticas; acceso denegado a sensores de otra organización.
 
+## 2026-12-04 — Widget 328 guardado por error y revertido (desde la app)
+Al probar las plantillas del widget de texto, un clic de prueba guardó el widget 328 ("Indicaciones del turno", tablero 30) con `parameters.textStyle = 'board'`. Se revirtió en seguida desde el editor (plantilla "Nota", que quita la clave). Mismo `PUT dashboards/:id` de la app (`UPDATE mes_dashboards SET name, color, border_flag, parameters ...`). Verificado:
+```sql
+SELECT dashboard_id, parameters->>'textStyle' AS text_style FROM mes_dashboards WHERE dashboard_id = 328; -- text_style = null
+```
+
 ---
 
+## 2026-12-04 — Tablero "Catálogo de widgets" (Planta Demo) e icono de tableros
+
+Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (Planta Demo), `created_by` 1.
+
+- **LECTURA**: widgets del tablero 30 (parámetros y sensores de base), tipos usados en la org 15, sensores de las máquinas 142 y 143, columnas de `mes_assets`, `settings` del tablero 30.
+- **LECTURA**: prueba del SQL nuevo del icono sin escribir: `SELECT settings->>'icon', '{"view":{}}'::jsonb || CASE WHEN true AND settings ? 'icon' THEN jsonb_build_object('icon', settings->'icon') ELSE '{}'::jsonb END FROM mes_dashboards_group WHERE dashboard_group_id IN (26,30)`.
+- **DATOS** (una transacción, script `insert-catalogo.js` del asistente):
+  - `INSERT mes_assets` → asset 2, `plano-planta.png` (PNG 1200×720 generado, 36 KB), key `SWbB51f_NOp6-7tCuNYVrA`.
+  - `INSERT mes_dashboards_group` → **tablero 32** "Catálogo de widgets", index 2, `settings` = estilo propio *carbono y ámbar* (`style` claro, `styleDark` oscuro, `appearance: { theme: 'auto', headerStyle: 'none' }`) e `icon: 'layers-outline'`.
+  - `INSERT mes_dashboards` × 32 (ids 361–392): los 25 tipos de widget, con sensores reales (286–299) y `parameters.layout` en 6 secciones (separadores pill / tab / band / fade / title).
+- **DATOS** (ajustes tras verlo en la app):
+  - `UPDATE mes_dashboards` 365 (Número): `size` 50px, un solo sensor (Potencia) y nombre "Potencia".
+  - `UPDATE mes_dashboards` 372 (mapa de calor clásico): `rules` Baja / Normal / Alta para la presión.
+  - `UPDATE mes_dashboards` 390 y 391: imagen a 6 columnas (`fit: contain`), mapa de planta a 3.
+- Para quitarlo: `DELETE FROM mes_dashboards WHERE dashboard_group_id = 32; DELETE FROM mes_dashboards_group WHERE dashboard_group_id = 32; DELETE FROM mes_assets WHERE asset_id = 2;`
+
+## 2026-12-04 — Widget SCADA de ejemplo en el tablero 32 (Planta Demo)
+
+- **LECTURA**: nombres de los sensores 286–299, último valor y rango de las últimas 300 lecturas de cada uno (para elegir mín./máx. y umbrales); `layout` y orden de los últimos widgets del tablero 32; `parameters` del widget 391 (forma de referencia).
+- **DATOS** (script `insert-scada.js` del asistente): `INSERT mes_dashboards` → **widget 393** "Proceso en vivo (SCADA)", tablero 32, `index` 31, `col_size` '12', color `#f59e0b`, `parameters = { widgetType: 'scada', showTitle: 'Y', scada: {…18 nodos, 3 tuberías…}, layout: { x: 0, y: 69, w: 12, h: 13 } }`. Sensores ligados: 286–298.
+- **DATOS**: `UPDATE mes_dashboards SET parameters = jsonb_set(parameters, '{layout,h}', '11') WHERE dashboard_id = 393` (sobraba alto).
+- Para quitarlo: `DELETE FROM mes_dashboards WHERE dashboard_id = 393;`
+
+## 2026-12-04 — Pruebas de redimensionar y de Duplicar a otro tablero (desde la app)
+
+- **DATOS** (app, modo Organizar del tablero 32): al probar el redimensionado, el widget 393 se guardó con `layout.h` 17, 19, 4 y 32 (mismo `PUT dashboards/...` de la app). Se restauró el tamaño que había dejado el usuario: `UPDATE mes_dashboards SET parameters = jsonb_set(parameters, '{layout}', '{"x":0,"y":68,"w":4,"h":16}') WHERE dashboard_id = 393`.
+- **DATOS** (app, *Duplicar → En otro tablero → Copiar*): `POST dashboardsGroup/31/import` creó el widget 394 (copia del 393) en el tablero 31. Verificado con `SELECT … FROM mes_dashboards WHERE dashboard_group_id = 31 AND parameters->>'widgetType' = 'scada'` y borrado después: `DELETE FROM mes_dashboards WHERE dashboard_id = 394 AND dashboard_group_id = 31`.
+- **LECTURA**: tableros de la organización 15 con su número de widgets.
+
+## 2026-12-04 — Prueba de MQTT sobre WebSocket (servidor local)
+
+- **LECTURA**: `SELECT token FROM mes_machines WHERE machine_id = 1` (token del dispositivo de prueba) y sensores de la máquina 1.
+- **DATOS**: el dispositivo de prueba publicó dos veces en `sensores/rand/data` → `INSERT mes_sensor_data` (sensor 3, valor 42.5, comentario "prueba MQTT por WebSocket", ids 10517371 y 10517415). Borradas al terminar: `DELETE FROM mes_sensor_data WHERE sensor_id = 3 AND comment = 'prueba MQTT por WebSocket'`.
+
+## 2026-12-04 — Roles y permisos, fase 1 (tabla `mes_roles` y columnas en `mes_users`)
+
+- **LECTURA**: `information_schema.columns` de `mes_users`, `mes_companies`, `mes_dashboards_group`, `mes_roles`, `mes_users_org` (no existía `mes_roles` ni columnas de rol por id). `SELECT role, COUNT(*) FROM mes_users GROUP BY role` → Admin 7, Andon 4, SuperAdmin 6, Viewer 1.
+- **ESQUEMA** (aditivo, con `node scripts/db/apply-roles.js`; SQL en `assets/db/indices.sql`, bloque "Roles y permisos por área"):
+  - `CREATE TABLE IF NOT EXISTS mes_roles (role_id SERIAL PK, company_id → mes_companies ON DELETE CASCADE, key, name, description, permissions JSONB, dashboards INTEGER[], is_system, created_by, created_date, updated_date)`.
+  - `CREATE UNIQUE INDEX IF NOT EXISTS ux_mes_roles_company_name ON mes_roles (COALESCE(company_id, 0), lower(name))` y `ux_mes_roles_system_key ON mes_roles (key) WHERE company_id IS NULL`.
+  - `ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS role_id INTEGER REFERENCES mes_roles(role_id) ON DELETE SET NULL` y `ADD COLUMN IF NOT EXISTS dashboards INTEGER[]`.
+- **DATOS**: `INSERT … ON CONFLICT (key) WHERE company_id IS NULL DO UPDATE` de las 6 plantillas del sistema → role_id 1 administrador, 2 admin_tableros, 3 operador, 4 visualizador, 5 andon, 6 integrador. Se corrió dos veces para confirmar que es idempotente (mismos ids). Ningún usuario tiene `role_id` todavía: todos siguen con su rol viejo.
+- **LECTURA**: verificación (`information_schema` de `role_id`/`dashboards`; `COUNT(*)` de `mes_roles` = 6, todas de sistema) y `accessForUser` para un usuario de cada rol (`SELECT DISTINCT ON (role) user_id, role FROM mes_users` + el `SELECT` de `permissions.js`): Admin/SuperAdmin → Administrador, Viewer → Visualizador, Andon → Andon, sin límite de tableros.
+
+## 2026-12-04 — Roles fase 2: pruebas de permisos por ruta (servidor local)
+
+- **LECTURA**: `SELECT user_id, role, role_id FROM mes_users` (elegir un usuario por rol; nadie tiene `role_id`) y `SELECT user_id, organization_id FROM mes_users_org WHERE user_id IN (1, 9, 17)`. Un `SELECT` a `mes_dashboard_groups` falló (la tabla es `mes_dashboards_group`).
+- **LECTURA**: `GET /permissions/me` y rutas protegidas con tokens de prueba (SuperAdmin, Viewer, Andon). Los `DELETE` de prueba usaron ids inexistentes (999999) y solo con roles que debían recibir 403: no se escribió nada.
+
+## 2026-12-04 — Roles fase 3: consulta de `GET /roles`
+
+- **LECTURA**: la consulta de `GET /roles` para la compañía 1 (`mes_roles` + conteo de `mes_users` por `role_id`): 6 plantillas, 0 usuarios con rol nuevo. Sin escrituras: la pantalla se revisó con respuestas simuladas en el navegador.
+
+## 2026-12-04 — Roles fase 4: prueba en seco de la migración de usuarios
+
+- **LECTURA**: `node scripts/db/migrate-user-roles.js` (sin `--apply`): `mes_roles` de sistema y 18 usuarios con `role_id` NULL → 13 a Administrador (1), 4 a Andon (5), 1 a Visualizador (4); ninguno cambia de permisos. No se escribió nada.
+
+## 2026-12-04 — Roles fase 4: migración de usuarios aplicada
+
+- **DATOS**: `node scripts/db/migrate-user-roles.js --apply`:
+  - upsert de las 6 plantillas (`ON CONFLICT (key) WHERE company_id IS NULL DO UPDATE`); cambia solo Andon (role_id 5): descripción «Alertas, mantenimiento, dispositivos e histórico» y permisos `devices: edit, history: admin, events: edit, maintenance: edit`;
+  - `UPDATE mes_users SET role_id = … WHERE user_id = … AND role_id IS NULL` a 18 usuarios: SuperAdmin 6 y Admin 7 → 1 Administrador, Andon 4 → 5 Andon, Viewer 1 → 4 Visualizador. `mes_users.role` no cambia.
+- **LECTURA**: conteo por `role` y rol nuevo, y `accessForUser` de los usuarios 1, 3, 9 y 17: misma matriz que su rol viejo, sin límite de tableros.
+- Deshacer: `UPDATE mes_users SET role_id = NULL WHERE role_id IN (1, 4, 5);`
+
+## 2026-12-04 — Permisos propios por usuario (`mes_users.permissions`)
+
+- **ESQUEMA** (aditivo): `ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS permissions JSONB` (también en `assets/db/indices.sql`).
+- **LECTURA**: `information_schema.columns` de `mes_users` → `role_id` integer, `dashboards` ARRAY, `permissions` jsonb. Ningún usuario tiene ajustes todavía.
+
+## 2026-12-04 — Rol Master (plantilla nueva) asignado al usuario 1
+
+- **LECTURA**: usuarios con `role` SuperAdmin/Admin y el correo pedido → usuario 1 (SuperAdmin, role_id 1). Hay 6 SuperAdmin y 7 Admin con Administrador.
+- **DATOS**: `INSERT INTO mes_roles (company_id, key, name, description, permissions, is_system) VALUES (NULL, 'master', 'Master', 'Control total de la plataforma', <todas las áreas en admin>, TRUE) ON CONFLICT DO NOTHING` → role_id 19.
+- **DATOS**: `UPDATE mes_users SET role_id = 19 WHERE user_id = 1 AND email = …` (`role` sigue en SuperAdmin).
+- Deshacer: `UPDATE mes_users SET role_id = 1 WHERE user_id = 1; DELETE FROM mes_roles WHERE key = 'master' AND company_id IS NULL;`
+
+## 2026-12-04 — Tema general por usuario (`mes_users.preferences`)
+
+- **ESQUEMA** (aditivo): `ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS preferences JSONB` (también en `assets/db/indices.sql`).
+- **LECTURA**: `information_schema.columns` → `preferences` jsonb. Ningún usuario la tiene llena todavía.
+
+## 2026-12-04 — Fórmulas con interruptor (`mes_sensors.formula_enabled`)
+
+- **LECTURA**: `information_schema.columns` de `mes_sensors` (10 columnas; `formula` text).
+- **ESQUEMA** (aditivo): `ALTER TABLE mes_sensors ADD COLUMN IF NOT EXISTS formula_enabled BOOLEAN NOT NULL DEFAULT TRUE` (también en `assets/db/indices.sql`).
+- **LECTURA**: sensores con fórmula → 2 (275 `sensor_value + 1`, 280 `sensor_value * sensor_value`), ambos habilitados; siguen evaluando igual con el motor nuevo.
+- **SIMULADA**: `POST /sensors/formula/test` en proceso (no toca la BD).
+
+## 2026-12-04 — Apariencia de dispositivos, color de sensores e icono de organizaciones
+
+- **LECTURA**: `information_schema.columns` de `mes_machines`, `mes_sensors`, `mes_organizations`, `mes_users`, `mes_companies`.
+- **ESQUEMA** (aditivo, también en `assets/db/indices.sql`):
+  - `ALTER TABLE mes_machines ADD COLUMN IF NOT EXISTS icon TEXT, ADD COLUMN IF NOT EXISTS image TEXT, ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION, ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION`
+  - `ALTER TABLE mes_sensors ADD COLUMN IF NOT EXISTS color TEXT`
+  - `ALTER TABLE mes_organizations ADD COLUMN IF NOT EXISTS icon TEXT, ADD COLUMN IF NOT EXISTS image TEXT`
+- **LECTURA**: `mes_event_rules` (1 regla, organización 12) y `mes_event_logs` (0) para probar la pantalla de Eventos.
+- **SIMULADA**: avisos de cambios por WebSocket con un servidor de prueba en memoria (no toca la BD).
+
+## 2026-12-04 — Histórico con varios sensores
+
+- **LECTURA**: `GET /sensorsData/stats` y `GET /sensorsData/exportMulti` solo hacen `SELECT` sobre `mes_sensor_data`, `mes_sensors` y `mes_machines` (agregados por sensor y por lapso). Probados con los 14 sensores de «Planta Demo (prueba)».
+- Sin cambios de esquema ni de datos.
+
+## 2026-12-05 — Organizaciones con icono e imagen
+
+- **LECTURA**: `select organization_id, code, name, location, coordinates, icon, length(image) from mes_organizations` — para ver el formato de `coordinates` (hay dos: `(lng,lat)` y `{ "x": lng, "y": lat }`; la app lee ambos) y confirmar que `icon`/`image` existen y están vacías.
+- **LECTURA**: `GET /admin/organizations` ahora también trae `icon`, `image` y `coordinates::text`.
+- **SIMULADA**: `PUT /admin/organizations/:id` (UPDATE de `name`, `location`, `work_method`, `icon`, `image`) solo se probó contra el backend de pruebas con escrituras bloqueadas: **no se modificó ninguna fila**.
+- Sin cambios de esquema.
+
+## 2026-12-05 — KPIs, alertas y fallas
+
+- **LECTURA**: columnas de `mes_alerts`, `mes_failures` y `mes_machines` (`information_schema.columns`) y conteos de alertas por organización y por estado, para definir los KPIs con el esquema real.
+- **LECTURA**: `GET /kpis/summary` hace `SELECT` de las máquinas de la organización y de sus alertas (con la falla) que tocan el periodo. Probado con las organizaciones 2 y 13.
+- **LECTURA**: `alertsByOrganizations/pendings|finaliced` y `failuresByCompany` desde las páginas nuevas (mismas consultas de antes).
+- **SIMULADA**: atender/finalizar/asignar falla y alta/edición/borrado de fallas **no se ejecutaron** (backend de pruebas con escrituras bloqueadas): no se modificó ninguna fila.
+- Código: `PUT /failures/:id` excluye la propia fila al buscar nombre repetido (`AND failure_id <> $3`). Sin cambios de esquema.
+
+## 2026-12-05 — Correos con plantilla y contraseñas por enlace
+
+- **ESQUEMA (aplicado)**: `CREATE TABLE IF NOT EXISTS mes_email_templates (…)`, `CREATE TABLE IF NOT EXISTS mes_password_resets (…)` y `CREATE INDEX IF NOT EXISTS idx_password_resets_user`. Texto completo al final de `assets/db/indices.sql`. Aditivo: no toca tablas existentes.
+- **LECTURA**: `information_schema` para confirmar que las dos tablas no existían y que quedaron creadas (10 y 7 columnas); columnas de `mes_users`.
+- **LECTURA**: usuarios activos por rol y cuántos tienen token de notificaciones (Admin 7/2, Andon 3/1, SuperAdmin 10/3), para ver a quién afecta el filtro por rol.
+- **LECTURA**: `GET /email-templates` y la vista previa leen `mes_email_templates` (vacía).
+- **Sin datos escritos**: `POST /auth/forgot-password` se probó con un correo inexistente y `POST /auth/reset-password` con un token inválido (no cambian filas). Crear usuario sin contraseña, invitar y guardar plantillas **no se ejecutaron**. Las dos tablas nuevas siguen vacías.
+
+## 2026-12-05 — SCADA de ejemplo actualizado (widget 393)
+- **LECTURA**: `SELECT dashboard_id, dashboard_group_id, name, parameters->'scada', parameters->'layout' FROM mes_dashboards WHERE parameters->>'widgetType'='scada'` (solo existe el 393) y `SELECT * FROM mes_sensors WHERE sensor_id BETWEEN 286 AND 298`.
+- **DATOS** (scripts `upd-scada.js` y `upd2.js` del asistente): `UPDATE mes_dashboards SET parameters = jsonb_set(parameters, '{scada}', …) WHERE dashboard_id = 393`, dos veces. Cambios en el diagrama: `p2` pasa de bomba a **compresor**; la tarjeta `n2` (presión) se sustituye por el **medidor en línea** `g1` (sensor 294, alarma bajo 5) con tubería nueva `l4` (pulmón → medidor) y texto `x4`; `n1` (flujo) pasa a forma **etiqueta**; tuberías de agua con material Agua y de aire con Acero; alto de la vista 480 → 500. Sin cambios de esquema.
+
+## 2026-12-05 — Planta Demo (org 15): dispositivos, histórico y paros sembrados; SCADA completo
+- **LECTURA**: columnas y valores por omisión de `mes_machines`, `mes_sensors`, `mes_alerts`, `mes_sensor_data`; máquinas, sensores y conteo de lecturas y paros de la organización 15 (no tenía paros); catálogo `mes_failures` de la compañía 1; widgets del tablero 32.
+- **DATOS** (`node scripts/sembrar-planta-demo.js 15`):
+  - `INSERT mes_machines` → **144** «Línea 2 · Llenadora» (`L2-LLE`), **145** «Servicios · Caldera» (`SRV-CAL`), **146** «Servicios · Chiller» (`SRV-CHI`), con ubicación junto a la 142. `UPDATE mes_machines` → ubicación de la **143** (no tenía).
+  - `INSERT mes_sensors` → **300–323** (10 de la llenadora, 7 de la caldera, 7 del chiller), `created_by = 'demo'`.
+  - `INSERT mes_sensor_data` → 219 208 lecturas simuladas, una cada 5 min desde el 14-nov-2026: 37 028 (máq. 142), 37 028 (143), 60 480 (144), 42 336 (145), 42 336 (146). En los sensores que ya tenían datos solo se rellenó **antes** de su primera lectura.
+  - `INSERT mes_alerts` → **422 paros** cerrados (`status = 'completed'`) de los últimos 30 días en las máquinas 142–146, con fallas del catálogo de la compañía 1 (≈18 % programados).
+- **DATOS** (en vivo): el simulador corrió desde la PC del asistente con `SIM_ONLY=llenadora,caldera,chiller` (lecturas cada 10 s por `POST /api/sensorsData` en las máquinas 144–146) durante la sesión de trabajo.
+- **DATOS** (script `scada-planta.js` del asistente): `UPDATE mes_dashboards SET col_size = '12', parameters = jsonb_set(… '{scada}' …, '{layout}' = {x:0,y:61,w:12,h:16}) WHERE dashboard_id = 393` → diagrama de planta con 54 símbolos y 16 tuberías (agua de proceso, línea 2, vapor, aire comprimido, agua helada, línea 1).
+- Para deshacer lo sembrado: borrar `mes_alerts` y `mes_sensor_data` de las máquinas/sensores citados y las máquinas 144–146 con sus sensores 300–323.
+
+- **LECTURA** (2026-12-05, prueba en teléfono): `SELECT user_id, model, length(token), created_at FROM mes_user_push_tokens ORDER BY created_at DESC LIMIT 5` → el teléfono registró su token al iniciar sesión. Sin cambios.
+
 ## Pendiente en la BD
-Nada pendiente al 2026-12-03. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
+Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

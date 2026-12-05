@@ -4,7 +4,33 @@ const authenticateToken = require('../../middleware/authenticateToken');
 const tokenService = require('../../middleware/tokenService');
 const pool = require('../../database/pool');
 const { hashPassword } = require('../../lib/passwords');
-const { requireRole, companyOf, isSetupMode, ADMIN_ROLES } = require('../../middleware/roles');
+const crypto = require('crypto');
+const { sendInvite } = require('./password_reset');
+const { smtpConfigured } = require('../email/mailer');
+const { companyOf, isSetupMode } = require('../../middleware/roles');
+const { forgetAccess, requirePermission, hasPermission, loadAccess } = require('../../middleware/permissions');
+const { accessForUser, normalizePermissions, LEGACY_MATRIX, isMaster } = require('./permissions');
+const rolesRouter = require('./roles');
+const { userAccessFields, withinLevels } = rolesRouter;
+
+// Fase 4 de roles (2026-12-04): las rutas piden Usuarios (ver / editar / administrar) en lugar del rol viejo.
+// Además nadie edita, desactiva ni borra a alguien con más permisos que él, ni da un rol base mayor que el suyo.
+
+/** ¿Los permisos de `target` caben en los míos? */
+async function canManage(req, target) {
+    const me = await loadAccess(req);
+    const them = await accessForUser(target.user_id, target.role);
+    if (isMaster(them) && !isMaster(me)) return false; // a un Master solo lo toca otro Master
+    return withinLevels(them.permissions, me.permissions);
+}
+/** ¿Puedo dar el rol base `role`? (equivale a su matriz vieja) */
+async function canGiveBaseRole(req, role) {
+    const mine = (await loadAccess(req)).permissions;
+    return withinLevels(normalizePermissions(LEGACY_MATRIX[role]), mine);
+}
+
+// Roles por compañía (fase 3): /roles va en este mismo router.
+router.use(rolesRouter);
 
 // Seguridad (2026-12-03):
 //  - Ver usuarios: Admin, SuperAdmin o AccessManager, solo de su compañía. La contraseña ya no se devuelve (password: '').
@@ -12,8 +38,9 @@ const { requireRole, companyOf, isSetupMode, ADMIN_ROLES } = require('../../midd
 //    Solo un SuperAdmin crea, edita o asigna el rol SuperAdmin. Nadie se desactiva, se elimina ni se cambia el rol a sí mismo.
 //  - Contraseñas: se guarda el hash (lib/passwords.js). Al editar, vacía o igual a la guardada = se conserva.
 //  - Configuración inicial (sin ningún SuperAdmin): el token de /getToken puede crear el primer usuario.
+//  - Fase 3 de roles (2026-12-04): `role_id` (rol nuevo; null = rol viejo) y `dashboards` (null = los del rol) son
+//    opcionales en POST/PUT: si no vienen, no cambian. Nadie da un rol ni tableros por encima de los suyos.
 
-const VIEW_ROLES = ['Admin', 'SuperAdmin', 'AccessManager'];
 const VALID_ROLES = ['SuperAdmin', 'Admin', 'Viewer', 'Andon', 'AccessManager'];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -32,7 +59,7 @@ async function orgsInCompany(client, companyId, organizations) {
 async function targetInCompany(client, userId, companyId) {
     if (!Number.isInteger(userId) || !companyId) return null;
     const r = await client.query(`
-        SELECT u.user_id, u.role, u.password FROM mes_users u
+        SELECT u.user_id, u.role, u.role_id, u.password FROM mes_users u
         WHERE u.user_id = $1 AND EXISTS (
             SELECT 1 FROM mes_users_org uo JOIN mes_organizations o ON o.organization_id = uo.organization_id
             WHERE uo.user_id = u.user_id AND o.company_id = $2)`, [userId, companyId]);
@@ -42,7 +69,7 @@ async function targetInCompany(client, userId, companyId) {
 const isSetupToken = (req) => req.user && req.user.setup === true && Number(req.user.user_id) === 0;
 
 //obtener usuarios por organización
-router.get('/users', authenticateToken, requireRole(...VIEW_ROLES), async (req, res) => {
+router.get('/users', authenticateToken, requirePermission('users', 'view'), async (req, res) => {
     const { organizations, company_id } = req.query;
 
     try {
@@ -70,6 +97,8 @@ router.get('/users', authenticateToken, requireRole(...VIEW_ROLES), async (req, 
         const query = `
             SELECT
                 u.user_id, u.name, u.email, u.role, u.type, u.level, u.rfid, '' AS password, u.enabled_flag,
+                u.role_id, (SELECT r.name FROM mes_roles r WHERE r.role_id = u.role_id) AS role_name, u.dashboards,
+                u.permissions AS custom_permissions,
                 json_agg(DISTINCT jsonb_build_object('org_id', o.organization_id, 'org_name', o.name, 'org_code', o.code)) AS organizations
             FROM mes_users u
             JOIN mes_users_org uo ON u.user_id = uo.user_id
@@ -98,12 +127,15 @@ router.post('/users', authenticateToken, async (req, res) => {
     const client = await pool.connect();
     try {
         const setup = isSetupToken(req) && await isSetupMode();
-        if (!setup && !ADMIN_ROLES.includes(req.user.role)) return deny(res, 403, 'No tienes permiso para esta acción');
+        if (!setup && !(await hasPermission(req, 'users', 'edit'))) return deny(res, 403, 'No tienes permiso para esta acción');
+        if (!setup && VALID_ROLES.includes(role) && !(await canGiveBaseRole(req, role))) return deny(res, 403, 'No puedes dar un rol con más permisos que el tuyo');
         if (!VALID_ROLES.includes(role)) return deny(res, 400, 'Rol no válido');
         if (role === 'SuperAdmin' && req.user.role !== 'SuperAdmin') return deny(res, 403, 'Solo un Super Administrador asigna ese rol');
         if (!String(name || '').trim()) return deny(res, 400, 'Falta el nombre');
         if (!EMAIL.test(String(email || '').trim())) return deny(res, 400, 'Correo no válido');
-        if (!password) return deny(res, 400, 'Falta la contraseña');
+        // Sin contraseña: se le manda un enlace para que la cree (necesita correo configurado)
+        const invite = !password;
+        if (invite && (setup || !smtpConfigured())) return deny(res, 400, setup ? 'Falta la contraseña' : 'Falta la contraseña (el correo de invitaciones no está configurado)');
 
         const dup = await client.query('SELECT 1 FROM mes_users WHERE LOWER(email) = LOWER($1)', [String(email).trim()]);
         if (dup.rowCount) return deny(res, 409, 'Ya existe un usuario con ese correo');
@@ -115,6 +147,7 @@ router.post('/users', authenticateToken, async (req, res) => {
             orgIds = await orgsInCompany(client, await companyOf(req.user.user_id), organizations);
         }
         if (!orgIds.length) return deny(res, 400, 'Elige al menos una organización de tu compañía');
+        const extra = setup ? {} : await userAccessFields(client, req, req.body || {}, await companyOf(req.user.user_id));
 
         await client.query('BEGIN');
         // 1. Insertar usuario (con hash de la contraseña)
@@ -122,9 +155,13 @@ router.post('/users', authenticateToken, async (req, res) => {
             `INSERT INTO mes_users (role, name, type, password, email, enabled_flag)
        VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING user_id`,
-            [role, String(name).trim(), type || 'USER', hashPassword(password), String(email).trim(), enabled_flag === 'N' ? 'N' : 'Y']
+            [role, String(name).trim(), type || 'USER', hashPassword(invite ? crypto.randomBytes(32).toString('hex') : password), String(email).trim(), enabled_flag === 'N' ? 'N' : 'Y']
         );
         const user_id = insertUserResult.rows[0].user_id;
+        if ('role_id' in extra || 'dashboards' in extra || 'permissions' in extra) {
+            await client.query('UPDATE mes_users SET role_id = $1, dashboards = $2, permissions = $3 WHERE user_id = $4',
+                [extra.role_id ?? null, extra.dashboards ?? null, extra.permissions ? JSON.stringify(extra.permissions) : null, user_id]);
+        }
         // 2. Insertar relaciones user-org
         for (const orgId of orgIds) {
             await client.query(
@@ -133,14 +170,18 @@ router.post('/users', authenticateToken, async (req, res) => {
             );
         }
         await client.query('COMMIT');
+        let invited = null;
+        if (invite) invited = await sendInvite({ user_id, name: String(name).trim(), email: String(email).trim() }, req);
         res.status(201).json({
             errorsExistFlag: false,
-            message: 'OK',
-            user_id
+            message: invite ? (invited.ok ? 'Invitación enviada' : 'Usuario creado, pero la invitación no salió') : 'OK',
+            user_id,
+            invited: invite ? !!invited.ok : undefined
         });
 
     } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
+        if (error.status) return deny(res, error.status, error.message);
         console.error('Error al crear usuario:', error);
         res.status(500).json({ error: 'Error al crear usuario' });
     } finally {
@@ -148,8 +189,25 @@ router.post('/users', authenticateToken, async (req, res) => {
     }
 });
 
+// Enviar (o reenviar) el enlace para que el usuario cree su contraseña
+router.post('/users/:user_id/invite', authenticateToken, requirePermission('users', 'edit'), async (req, res) => {
+    try {
+        const id = parseInt(req.params.user_id, 10);
+        const target = await targetInCompany(pool, id, await companyOf(req.user.user_id));
+        if (!target) return deny(res, 404, 'Usuario no encontrado');
+        if (!smtpConfigured()) return deny(res, 400, 'El correo no está configurado');
+        const u = (await pool.query('SELECT user_id, name, email FROM mes_users WHERE user_id = $1', [id])).rows[0];
+        const r = await sendInvite(u, req);
+        if (!r.ok) return deny(res, 502, 'No se pudo enviar el correo');
+        res.json({ errorsExistFlag: false, message: 'Enlace enviado' });
+    } catch (error) {
+        console.error('Error al invitar:', error.message);
+        res.status(500).json({ errorsExistFlag: true, message: 'Error al enviar' });
+    }
+});
+
 // Force logout - Admin solamente
-router.get('/force-logout/:userId', authenticateToken, requireRole(...ADMIN_ROLES), (req, res) => {
+router.get('/force-logout/:userId', authenticateToken, requirePermission('users', 'edit'), (req, res) => {
     try {
         const userId = parseInt(req.params.userId);
 
@@ -175,7 +233,7 @@ router.get('/force-logout/:userId', authenticateToken, requireRole(...ADMIN_ROLE
     }
 });
 
-router.put('/users/:user_id', authenticateToken, requireRole(...ADMIN_ROLES), async (req, res) => {
+router.put('/users/:user_id', authenticateToken, requirePermission('users', 'edit'), async (req, res) => {
     const user_id = parseInt(req.params.user_id, 10);
     const { role, name, type, password, email, enabled_flag, organizations } = req.body;
 
@@ -190,6 +248,8 @@ router.put('/users/:user_id', authenticateToken, requireRole(...ADMIN_ROLES), as
         if (!VALID_ROLES.includes(role)) return deny(res, 400, 'Rol no válido');
         if (!amSuper && (target.role === 'SuperAdmin' || role === 'SuperAdmin')) return deny(res, 403, 'Solo un Super Administrador edita ese rol');
         if (isSelf && role !== target.role) return deny(res, 400, 'No puedes cambiar tu propio rol');
+        if (!isSelf && !(await canManage(req, target))) return deny(res, 403, 'Ese usuario tiene más permisos que tú');
+        if (role !== target.role && !(await canGiveBaseRole(req, role))) return deny(res, 403, 'No puedes dar un rol con más permisos que el tuyo');
         if (isSelf && enabled_flag === 'N') return deny(res, 400, 'No puedes desactivarte a ti mismo');
         if (!String(name || '').trim()) return deny(res, 400, 'Falta el nombre');
         if (!EMAIL.test(String(email || '').trim())) return deny(res, 400, 'Correo no válido');
@@ -198,6 +258,10 @@ router.put('/users/:user_id', authenticateToken, requireRole(...ADMIN_ROLES), as
 
         const orgIds = await orgsInCompany(client, myCompany, organizations);
         if (!orgIds.length) return deny(res, 400, 'Elige al menos una organización de tu compañía');
+        const extra = await userAccessFields(client, req, req.body || {}, myCompany);
+        if (isSelf && 'role_id' in extra && extra.role_id !== (target.role_id ?? null)) return deny(res, 400, 'No puedes cambiar tu propio rol');
+        if (isSelf && 'dashboards' in extra) delete extra.dashboards; // tus tableros no se cambian aquí
+        if (isSelf && 'permissions' in extra) delete extra.permissions; // ni tus permisos
 
         // Contraseña: vacía o la misma guardada → se conserva; otra → hash nuevo
         const keep = !password || password === target.password;
@@ -212,6 +276,11 @@ router.put('/users/:user_id', authenticateToken, requireRole(...ADMIN_ROLES), as
        WHERE user_id = $7`,
             [role, String(name).trim(), type || 'USER', newPassword, String(email).trim(), enabled_flag === 'N' ? 'N' : 'Y', user_id]
         );
+
+        if ('role_id' in extra) await client.query('UPDATE mes_users SET role_id = $1 WHERE user_id = $2', [extra.role_id, user_id]);
+        if ('dashboards' in extra) await client.query('UPDATE mes_users SET dashboards = $1 WHERE user_id = $2', [extra.dashboards, user_id]);
+        if ('permissions' in extra) await client.query('UPDATE mes_users SET permissions = $1 WHERE user_id = $2',
+            [extra.permissions ? JSON.stringify(extra.permissions) : null, user_id]);
 
         // 2. Relaciones: se reemplazan solo las de esta compañía (las de otras compañías se respetan)
         await client.query(`
@@ -228,6 +297,7 @@ router.put('/users/:user_id', authenticateToken, requireRole(...ADMIN_ROLES), as
         await client.query('COMMIT');
 
         tokenService.revokeAllUserTokens(user_id);
+        forgetAccess(user_id);
         res.status(200).json({
             errorsExistFlag: false,
             message: 'OK',
@@ -236,6 +306,7 @@ router.put('/users/:user_id', authenticateToken, requireRole(...ADMIN_ROLES), as
 
     } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
+        if (error.status) return deny(res, error.status, error.message);
         console.error('Error al actualizar usuario:', error);
         res.status(500).json({ error: 'Error al actualizar usuario' });
     } finally {
@@ -243,7 +314,7 @@ router.put('/users/:user_id', authenticateToken, requireRole(...ADMIN_ROLES), as
     }
 });
 
-router.put('/users/:user_id/status', authenticateToken, requireRole(...ADMIN_ROLES), async (req, res) => {
+router.put('/users/:user_id/status', authenticateToken, requirePermission('users', 'edit'), async (req, res) => {
     const user_id = parseInt(req.params.user_id, 10);
     const { enabled_flag } = req.body;
 
@@ -256,6 +327,7 @@ router.put('/users/:user_id/status', authenticateToken, requireRole(...ADMIN_ROL
         if (!target) return deny(res, 404, 'Usuario no encontrado');
         if (target.role === 'SuperAdmin' && req.user.role !== 'SuperAdmin') return deny(res, 403, 'Solo un Super Administrador cambia a otro Super Administrador');
         if (user_id === Number(req.user.user_id) && enabled_flag === 'N') return deny(res, 400, 'No puedes desactivarte a ti mismo');
+        if (user_id !== Number(req.user.user_id) && !(await canManage(req, target))) return deny(res, 403, 'Ese usuario tiene más permisos que tú');
 
         const result = await pool.query(
             `UPDATE mes_users SET enabled_flag = $1 WHERE user_id = $2 RETURNING user_id`,
@@ -267,6 +339,7 @@ router.put('/users/:user_id/status', authenticateToken, requireRole(...ADMIN_ROL
         }
 
         tokenService.revokeAllUserTokens(user_id);
+        forgetAccess(user_id);
         res.status(200).json({
             errorsExistFlag: false,
             message: 'OK',
@@ -278,7 +351,7 @@ router.put('/users/:user_id/status', authenticateToken, requireRole(...ADMIN_ROL
     }
 });
 
-router.delete('/users/:id', authenticateToken, requireRole(...ADMIN_ROLES), async (req, res) => {
+router.delete('/users/:id', authenticateToken, requirePermission('users', 'admin'), async (req, res) => {
     const userId = parseInt(req.params.id, 10);
     const client = await pool.connect();
 
@@ -287,6 +360,7 @@ router.delete('/users/:id', authenticateToken, requireRole(...ADMIN_ROLES), asyn
         if (!target) return deny(res, 404, 'Usuario no encontrado');
         if (target.role === 'SuperAdmin' && req.user.role !== 'SuperAdmin') return deny(res, 403, 'Solo un Super Administrador elimina a otro Super Administrador');
         if (userId === Number(req.user.user_id)) return deny(res, 400, 'No puedes eliminarte a ti mismo');
+        if (!(await canManage(req, target))) return deny(res, 403, 'Ese usuario tiene más permisos que tú');
 
         await client.query('BEGIN');
 

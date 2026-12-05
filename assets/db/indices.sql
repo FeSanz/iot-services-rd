@@ -11,6 +11,9 @@ SELECT last_value FROM mes_sensor_data_sensor_data_id_seq;
 ALTER TABLE MES_DASHBOARDS
 ADD COLUMN BORDER_FLAG CHAR(1) DEFAULT 'Y';
 
+-- Pendiente de aplicar en Render: módulo de Eventos (reglas de alerta por sensor).
+-- Ver el CREATE TABLE de MES_EVENT_RULES / MES_EVENT_CONDITIONS / MES_EVENT_ACTIVE_STATES /
+-- MES_EVENT_LOGS en tables.sql. Reemplaza al MES_EVENTS anterior, que nunca se aplicó.
 /**********************/
 /*** Rendimiento de consultas por rango de tiempo (plan dashboards, Fase 1) ***/
 -- Pendiente de aplicar en Render. CONCURRENTLY no bloquea inserciones; NO correr dentro de una transacción.
@@ -83,3 +86,34 @@ CREATE TABLE IF NOT EXISTS mes_control_commands (
     created_date TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_control_commands_sensor ON mes_control_commands (sensor_id, created_date DESC);
+
+/**********************/
+/*** Roles y permisos por área — fase 1, 2026-12-04 (YA APLICADO en Render; plantillas con scripts/db/apply-roles.js) ***/
+CREATE TABLE IF NOT EXISTS mes_roles (
+    role_id SERIAL PRIMARY KEY,
+    company_id INTEGER REFERENCES mes_companies(company_id) ON DELETE CASCADE, -- NULL = plantilla del sistema
+    key TEXT,                                   -- plantillas: administrador, admin_tableros, operador, visualizador, andon, integrador
+    name TEXT NOT NULL,
+    description TEXT,
+    permissions JSONB NOT NULL DEFAULT '{}',    -- { "dashboards": "admin", "control": "edit", ... } (none|view|edit|admin)
+    dashboards INTEGER[],                       -- NULL = todos; lista = solo esos dashboard_group_id
+    is_system BOOLEAN NOT NULL DEFAULT FALSE,
+    created_by INTEGER,
+    created_date TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_date TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_mes_roles_company_name ON mes_roles (COALESCE(company_id, 0), lower(name));
+CREATE UNIQUE INDEX IF NOT EXISTS ux_mes_roles_system_key ON mes_roles (key) WHERE company_id IS NULL;
+ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS role_id INTEGER REFERENCES mes_roles(role_id) ON DELETE SET NULL;
+ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS dashboards INTEGER[]; -- NULL = los del rol; lista = recorta más
+ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS permissions JSONB; -- 2026-12-04 (YA APLICADO): ajustes del usuario sobre su rol, p. ej. {"dashboards":"edit"}; NULL = solo el rol
+ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS preferences JSONB; -- 2026-12-04 (YA APLICADO): tema general del usuario {theme, mode, dashboards}
+ALTER TABLE mes_sensors ADD COLUMN IF NOT EXISTS formula_enabled BOOLEAN NOT NULL DEFAULT TRUE; -- 2026-12-04 (YA APLICADO): FALSE = la fórmula queda guardada pero no se aplica
+-- 2026-12-04 (YA APLICADO): apariencia y ubicación de dispositivos, color de sensores, icono/imagen de organizaciones
+ALTER TABLE mes_machines ADD COLUMN IF NOT EXISTS icon TEXT, ADD COLUMN IF NOT EXISTS image TEXT, ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION, ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION; -- image = data URL reducida (≤150 KB)
+ALTER TABLE mes_sensors ADD COLUMN IF NOT EXISTS color TEXT; -- #rrggbb; NULL = color del tema
+ALTER TABLE mes_organizations ADD COLUMN IF NOT EXISTS icon TEXT, ADD COLUMN IF NOT EXISTS image TEXT;
+-- 2026-12-05 (YA APLICADO): redacción de correos por compañía y enlaces de un solo uso para contraseñas
+CREATE TABLE IF NOT EXISTS mes_email_templates (template_id SERIAL PRIMARY KEY, company_id INTEGER NOT NULL, key TEXT NOT NULL, subject TEXT, title TEXT, body TEXT, button TEXT, accent TEXT, updated_by INTEGER, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE (company_id, key)); -- campo NULL = redacción de omisión (lib/mail_templates.js)
+CREATE TABLE IF NOT EXISTS mes_password_resets (reset_id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL, token_hash TEXT NOT NULL UNIQUE, kind TEXT NOT NULL DEFAULT 'reset', expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT now()); -- solo el hash (sha256) del token; kind = reset | invite
+CREATE INDEX IF NOT EXISTS idx_password_resets_user ON mes_password_resets (user_id);

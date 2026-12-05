@@ -16,6 +16,7 @@
 const express = require('express');
 const router = express.Router();
 const authenticateToken = require('../../middleware/authenticateToken');
+const { requirePermission, requireDashboardScope } = require('../../middleware/permissions');
 const pool = require('../../database/pool');
 
 const MAX_WIDGETS = 200;
@@ -66,7 +67,7 @@ function guard(req, res) {
     return { userId, groupId };
 }
 
-router.post('/dashboardsGroup/:id/duplicate', authenticateToken, async (req, res) => {
+router.post('/dashboardsGroup/:id/duplicate', authenticateToken, requirePermission('dashboards', 'edit'), requireDashboardScope('id'), async (req, res) => {
     const g = guard(req, res); if (!g) return;
     const client = await pool.connect();
     try {
@@ -128,7 +129,7 @@ router.post('/dashboardsGroup/:id/duplicate', authenticateToken, async (req, res
     }
 });
 
-router.post('/dashboardsGroup/:id/import', authenticateToken, async (req, res) => {
+router.post('/dashboardsGroup/:id/import', authenticateToken, requirePermission('dashboards', 'edit'), requireDashboardScope('id'), async (req, res) => {
     const g = guard(req, res); if (!g) return;
     const list = req.body?.widgets;
     if (!Array.isArray(list) || list.length === 0) return res.status(400).json({ errorsExistFlag: true, message: 'Sin widgets' });

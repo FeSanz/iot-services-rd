@@ -24,7 +24,6 @@ class TokenService {
     revokeAllUserTokens(userId) {
         const timestamp = Date.now();
         this.userRevocations.set(userId, timestamp);
-        console.log(userId);
     }
 
     /**

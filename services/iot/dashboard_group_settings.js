@@ -7,7 +7,11 @@
  *    título); lo que se defina aquí reemplaza al valor de la organización solo en este tablero.
  *  - style: propiedades de estilo validadas (style_sanitizer.js) que heredan todos los widgets del
  *    tablero; cada widget puede sobrescribirlas en parameters.style.
+ *  - styleDark: mismas propiedades que style, para cuando la app está en modo oscuro (vacío = usa style).
+ *    Con appearance.theme = 'auto' el tablero cambia de claro a oscuro con la app (2026-12-03).
  *  - view: { density: 'compact'|'normal'|'comfortable', refreshSec: 0|30|60|300|900, fit: 'screen'|'fixed' } (Fase 6b).
+ *  - icon: nombre de un ionicon ('flash-outline'…) para distinguir el tablero en el menú (2026-12-04). Si el PUT no
+ *    trae la clave icon, se conserva el guardado (Configuración del tablero no lo manda).
  *
  * Guardado en mes_dashboards_group.settings (JSONB, aplicada 2026-12-03). Si la columna no existe:
  * GET → available:false, PUT → 409. Acceso: usuario de la organización del tablero; PUT: Admin/SuperAdmin.
@@ -16,6 +20,7 @@
 const express = require('express');
 const router = express.Router();
 const authenticateToken = require('../../middleware/authenticateToken');
+const { requirePermission, requireDashboardScope } = require('../../middleware/permissions');
 const pool = require('../../database/pool');
 const { sanitizeSettings } = require('./organization_dashboard_settings');
 const { sanitizeStyle } = require('./style_sanitizer');
@@ -40,11 +45,22 @@ function sanitizeView(input) {
     return out;
 }
 
-/** { appearance, style, view } limpios + errores de estilo. Exportado para pruebas. */
+/** Icono del tablero: nombre tipo ionicon ('pulse-outline'); otro valor = sin icono. Exportado para pruebas. */
+function sanitizeIcon(v) {
+    return typeof v === 'string' && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(v) && v.length <= 40 ? v : undefined;
+}
+
+/** { appearance, style, view, icon? } limpios + errores de estilo. Exportado para pruebas. */
 function sanitizeGroupSettings(input) {
     const s = input && typeof input === 'object' ? input : {};
     const { style, errors } = sanitizeStyle(s.style, 'dashboard');
-    return { settings: { appearance: sanitizeSettings(s.appearance), style, view: sanitizeView(s.view) }, errors };
+    // styleDark (2026-12-03): colores para cuando la app está en modo oscuro; vacío = usa style.
+    const dark = sanitizeStyle(s.styleDark, 'dashboard');
+    const icon = sanitizeIcon(s.icon);
+    return {
+        settings: { appearance: sanitizeSettings(s.appearance), style, styleDark: dark.style, view: sanitizeView(s.view), ...(icon ? { icon } : {}) },
+        errors: [...errors, ...dark.errors.map(e => 'styleDark: ' + e)],
+    };
 }
 
 /** Organización del tablero si el usuario tiene acceso; null si no existe; false si no tiene acceso. */
@@ -65,7 +81,7 @@ function guard(req, res) {
     return { userId, groupId };
 }
 
-router.get('/dashboardsGroup/:id/settings', authenticateToken, async (req, res) => {
+router.get('/dashboardsGroup/:id/settings', authenticateToken, requirePermission('dashboards', 'view'), requireDashboardScope('id'), async (req, res) => {
     const g = guard(req, res); if (!g) return;
     try {
         const org = await groupOrgForUser(g.groupId, g.userId);
@@ -74,23 +90,27 @@ router.get('/dashboardsGroup/:id/settings', authenticateToken, async (req, res) 
         const r = await pool.query('SELECT settings FROM mes_dashboards_group WHERE dashboard_group_id = $1', [g.groupId]);
         res.json({ errorsExistFlag: false, available: true, settings: sanitizeGroupSettings(r.rows[0]?.settings).settings });
     } catch (error) {
-        if (error.code === UNDEFINED_COLUMN) return res.json({ errorsExistFlag: false, available: false, settings: { appearance: {}, style: {}, view: {} } });
+        if (error.code === UNDEFINED_COLUMN) return res.json({ errorsExistFlag: false, available: false, settings: { appearance: {}, style: {}, styleDark: {}, view: {} } });
         console.error('Error al consultar ajustes del tablero:', error);
         res.status(500).json({ errorsExistFlag: true, message: 'Error al consultar ajustes' });
     }
 });
 
-router.put('/dashboardsGroup/:id/settings', authenticateToken, async (req, res) => {
+router.put('/dashboardsGroup/:id/settings', authenticateToken, requirePermission('dashboards', 'edit'), requireDashboardScope('id'), async (req, res) => {
     const g = guard(req, res); if (!g) return;
-    if (!EDIT_ROLES.includes(req.user?.role)) return res.status(403).json({ errorsExistFlag: true, message: 'Solo administradores pueden cambiar el estilo' });
+    // Rol: requirePermission en la ruta (con roles viejos = Admin/SuperAdmin, como antes).
     const { settings, errors } = sanitizeGroupSettings(req.body?.settings);
     try {
         const org = await groupOrgForUser(g.groupId, g.userId);
         if (org === null) return res.status(404).json({ errorsExistFlag: true, message: 'Tablero no encontrado' });
         if (org === false) return res.status(403).json({ errorsExistFlag: true, message: 'Sin acceso al tablero' });
+        // Sin la clave icon en el body se conserva el icono guardado; icon: '' (o inválido) lo quita.
+        const keepIcon = !(req.body?.settings && typeof req.body.settings === 'object' && 'icon' in req.body.settings);
         const r = await pool.query(
-            'UPDATE mes_dashboards_group SET settings = $1::jsonb WHERE dashboard_group_id = $2 RETURNING settings',
-            [JSON.stringify(settings), g.groupId]);
+            `UPDATE mes_dashboards_group
+                SET settings = $1::jsonb || CASE WHEN $3::boolean AND settings ? 'icon' THEN jsonb_build_object('icon', settings->'icon') ELSE '{}'::jsonb END
+              WHERE dashboard_group_id = $2 RETURNING settings`,
+            [JSON.stringify(settings), g.groupId, keepIcon]);
         res.json({ errorsExistFlag: false, message: 'OK', settings: sanitizeGroupSettings(r.rows[0].settings).settings, discarded: errors });
     } catch (error) {
         if (error.code === UNDEFINED_COLUMN) return res.status(409).json({ errorsExistFlag: true, message: 'Falta la columna mes_dashboards_group.settings' });
@@ -101,4 +121,5 @@ router.put('/dashboardsGroup/:id/settings', authenticateToken, async (req, res) 
 
 module.exports = router;
 module.exports.sanitizeGroupSettings = sanitizeGroupSettings;
+module.exports.sanitizeIcon = sanitizeIcon;
 module.exports.sanitizeView = sanitizeView;

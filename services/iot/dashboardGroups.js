@@ -1,6 +1,16 @@
 const express = require('express');
 const router = express.Router();
 const authenticateToken = require('../../middleware/authenticateToken');
+const { requirePermission, requireDashboardScope, loadAccess, inScope } = require('../../middleware/permissions');
+const { can } = require('./permissions');
+
+/** Solo los tableros del alcance del usuario (sin permiso de ver tableros: ninguno). 2026-12-04. */
+async function visibleGroups(req, rows) {
+    const a = await loadAccess(req);
+    if (!can(a.permissions, 'dashboards', 'view')) return [];
+    return rows.filter(r => inScope(a, r.dashboard_group_id));
+}
+
 const pool = require('../../database/pool');
 
 router.get('/dashboardsGroup/byOrganizations', authenticateToken, async (req, res) => {
@@ -29,6 +39,7 @@ router.get('/dashboardsGroup/byOrganizations', authenticateToken, async (req, re
               g.created_date,
               g.organization_id,
               g.index,
+              g.settings->>'icon' AS icon,
               o.name AS organization_name
             FROM mes_dashboards_group g
             INNER JOIN mes_organizations o ON g.organization_id = o.organization_id
@@ -36,11 +47,12 @@ router.get('/dashboardsGroup/byOrganizations', authenticateToken, async (req, re
             ORDER BY g.index ASC NULLS LAST
         `, [organizationIds]);
 
+        const rows = await visibleGroups(req, result.rows);
         res.json({
             errorsExistFlag: false,
             message: 'OK',
-            totalResults: result.rows.length,
-            items: result.rows
+            totalResults: rows.length,
+            items: rows
         });
     } catch (error) {
         console.error('Error al obtener grupos por organizaciones:', error);
@@ -69,11 +81,12 @@ router.get('/dashboardsGroup/company/:companyId', authenticateToken, async (req,
             ORDER BY g.dashboard_group_id ASC
         `, [companyId]);
 
+        const rows = await visibleGroups(req, result.rows);
         res.json({
             errorsExistFlag: false,
             message: 'OK',
-            totalResults: result.rows.length,
-            items: result.rows
+            totalResults: rows.length,
+            items: rows
         });
     } catch (error) {
         console.error('Error al obtener grupos por compañía:', error);
@@ -81,7 +94,7 @@ router.get('/dashboardsGroup/company/:companyId', authenticateToken, async (req,
     }
 });
 //Agregar nuevo grupo de dashboards
-router.post('/dashboardsGroup', authenticateToken, async (req, res) => {
+router.post('/dashboardsGroup', authenticateToken, requirePermission('dashboards', 'edit'), async (req, res) => {
     const { group_name, description, created_by, organization_id } = req.body;
 
     try {
@@ -115,7 +128,7 @@ router.post('/dashboardsGroup', authenticateToken, async (req, res) => {
 });
 
 //Eliminar dashboards
-router.delete('/dashboardsGroup/:id', authenticateToken, async (req, res) => {
+router.delete('/dashboardsGroup/:id', authenticateToken, requirePermission('dashboards', 'admin'), requireDashboardScope('id'), async (req, res) => {
     const groupId = req.params.id;
     const client = await pool.connect();
 
@@ -161,7 +174,7 @@ router.delete('/dashboardsGroup/:id', authenticateToken, async (req, res) => {
     }
 });
 //reordenar el grupo de tableros
-router.put('/dashboardsGroup/order', authenticateToken, async (req, res) => {
+router.put('/dashboardsGroup/order', authenticateToken, requirePermission('dashboards', 'edit'), async (req, res) => {
     const { items } = req.body;
 
     if (!Array.isArray(items)) {
@@ -202,7 +215,7 @@ router.put('/dashboardsGroup/order', authenticateToken, async (req, res) => {
     }
 });
 //actualizar dashboards
-router.put('/dashboardsGroup/:id', authenticateToken, async (req, res) => {
+router.put('/dashboardsGroup/:id', authenticateToken, requirePermission('dashboards', 'edit'), requireDashboardScope('id'), async (req, res) => {
     const groupId = req.params.id;
     const { group_name, description } = req.body;
 

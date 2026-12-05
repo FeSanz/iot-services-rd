@@ -84,7 +84,11 @@ async function initMQTT() {
         connectTimeout: 30000,
     });
 
+    // Avisos solo al cambiar de estado (un broker caído no llena la consola cada 5 s)
+    let online = false, warned = false;
     client.on('connect', () => {
+        if (warned) console.log('[MQTT] Reconectado');
+        online = true; warned = false;
         Object.values(TOPICS).forEach(topic => {
             client.subscribe(topic, { qos: 1 }, (err) => {
                 if (err) {console.error(`[MQTT] Error suscribiendo a ${topic}:`, err.message);}
@@ -108,9 +112,14 @@ async function initMQTT() {
         }
     });
 
-    client.on('error', (err) => console.error('[MQTT] Error:', err.message));
-    client.on('reconnect', () => console.log('[MQTT] Reintentando conexión...'));
-    client.on('offline', () => console.log('[MQTT] Desconectado'));
+    const down = (why) => {
+        if (warned) return;
+        warned = true; online = false;
+        console.warn(`[MQTT] Sin conexión con ${config.host}:${config.port}${why ? ' (' + why + ')' : ''}; reintentando cada 5 s`);
+    };
+    client.on('error', (err) => down(err.code || err.message));
+    client.on('offline', () => down(''));
+    client.on('close', () => { if (online) down(''); });
 
     return client;
 }
