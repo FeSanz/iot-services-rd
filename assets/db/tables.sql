@@ -261,21 +261,66 @@ CREATE TABLE MES_SENSOR_DATA (
 );
 
 
--- Tabla de eventos 
-CREATE TABLE mes_events (
-  event_id SERIAL PRIMARY KEY,
-  sensor_id INTEGER NOT NULL,
-  name VARCHAR(255) NOT NULL,
-  description TEXT,
-  is_active BOOLEAN DEFAULT true,
-  conditions JSONB NOT NULL,
-  actions JSONB NOT NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  created_by INTEGER,
-  
-  FOREIGN KEY (sensor_id) REFERENCES mes_sensors(sensor_id) ON DELETE CASCADE,
-  FOREIGN KEY (created_by) REFERENCES users(user_id) ON DELETE SET NULL
+-- Módulo de Eventos (reglas de alerta configurables sobre sensores)
+-- Nota: el bloque anterior de MES_EVENTS nunca se llegó a aplicar en Render
+-- (FK a "users" en vez de MES_USERS) y no tenía código consumidor. Se
+-- reemplaza por el esquema de reglas + condiciones multi-sensor AND/OR.
+
+-- Cabecera de la regla de evento
+CREATE TABLE MES_EVENT_RULES (
+    EVENT_ID          SERIAL PRIMARY KEY,
+    ORGANIZATION_ID   INTEGER NOT NULL,
+    NAME              VARCHAR(150) NOT NULL,
+    DESCRIPTION       TEXT,
+    SEVERITY          VARCHAR(20) NOT NULL DEFAULT 'warning',   -- info | warning | critical
+    LOGICAL_OPERATOR  VARCHAR(5) NOT NULL DEFAULT 'AND',        -- combina los grupos de condiciones entre sí (AND|OR)
+    IS_ENABLED        BOOLEAN NOT NULL DEFAULT true,
+    ACTIONS           JSONB NOT NULL DEFAULT '{}',              -- sendEmail, emailList, emailSubject, emailBody, sendRecoveryEmail, recoverySubject, recoveryBody, repeat{enabled,frequency,unit}
+    CREATED_BY        INTEGER,
+    CREATED_AT        TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UPDATED_AT        TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT FK_EVENT_RULES_ORGANIZATION FOREIGN KEY (ORGANIZATION_ID) REFERENCES MES_ORGANIZATIONS(ORGANIZATION_ID) ON DELETE CASCADE,
+    CONSTRAINT FK_EVENT_RULES_CREATED_BY FOREIGN KEY (CREATED_BY) REFERENCES MES_USERS(USER_ID) ON DELETE SET NULL
+);
+
+-- Condiciones: multi-sensor, agrupables en AND/OR
+CREATE TABLE MES_EVENT_CONDITIONS (
+    CONDITION_ID      SERIAL PRIMARY KEY,
+    EVENT_ID          INTEGER NOT NULL,
+    GROUP_INDEX       INTEGER NOT NULL DEFAULT 0,        -- a qué grupo lógico pertenece la condición
+    GROUP_OPERATOR    VARCHAR(5) NOT NULL DEFAULT 'AND', -- operador dentro del grupo (AND|OR)
+    SENSOR_ID         INTEGER NOT NULL,
+    OPERATOR          VARCHAR(10) NOT NULL CHECK (OPERATOR IN ('>','<','>=','<=','==','!=')),
+    THRESHOLD         NUMERIC NOT NULL,
+    DELAY_MINUTES     INTEGER NOT NULL DEFAULT 0,
+    CONSTRAINT FK_EVENT_CONDITIONS_EVENT FOREIGN KEY (EVENT_ID) REFERENCES MES_EVENT_RULES(EVENT_ID) ON DELETE CASCADE,
+    CONSTRAINT FK_EVENT_CONDITIONS_SENSOR FOREIGN KEY (SENSOR_ID) REFERENCES MES_SENSORS(SENSOR_ID) ON DELETE CASCADE
+);
+
+-- Estado activo (evita renotificar mientras la condición sigue vigente)
+CREATE TABLE MES_EVENT_ACTIVE_STATES (
+    ACTIVE_ID           SERIAL PRIMARY KEY,
+    EVENT_ID            INTEGER NOT NULL UNIQUE,
+    FIRST_DETECTED_AT   TIMESTAMPTZ,
+    LAST_DETECTED_AT    TIMESTAMPTZ,
+    IS_TRIGGERED        BOOLEAN NOT NULL DEFAULT false,
+    NOTIFIED_AT         TIMESTAMPTZ,
+    CONSTRAINT FK_EVENT_ACTIVE_EVENT FOREIGN KEY (EVENT_ID) REFERENCES MES_EVENT_RULES(EVENT_ID) ON DELETE CASCADE
+);
+
+-- Historial de disparos (pantalla de historial del módulo "Eventos")
+CREATE TABLE MES_EVENT_LOGS (
+    LOG_ID              BIGSERIAL PRIMARY KEY,
+    EVENT_ID            INTEGER NOT NULL,
+    SENSOR_ID           INTEGER,
+    ACTIVATED_AT        TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    RESOLVED_AT         TIMESTAMPTZ,
+    TRIGGER_VALUE       NUMERIC,
+    EMAILS_SENT         BOOLEAN DEFAULT false,
+    RECIPIENTS          TEXT,
+    SEVERITY_SNAPSHOT   VARCHAR(20),
+    CONSTRAINT FK_EVENT_LOGS_EVENT FOREIGN KEY (EVENT_ID) REFERENCES MES_EVENT_RULES(EVENT_ID) ON DELETE CASCADE,
+    CONSTRAINT FK_EVENT_LOGS_SENSOR FOREIGN KEY (SENSOR_ID) REFERENCES MES_SENSORS(SENSOR_ID) ON DELETE SET NULL
 );
 
 
@@ -300,6 +345,11 @@ CREATE INDEX idx_work_dispatch_work_order ON MES_WORK_DISPATCH(WORK_ORDER_ID);
 CREATE INDEX idx_kpis_machine ON MES_KPIS(MACHINE_ID);
 CREATE INDEX idx_kpis_work_order ON MES_KPIS(WORK_ORDER_ID);
 CREATE INDEX idx_sensors_machine ON MES_SENSORS(MACHINE_ID);
+CREATE INDEX idx_event_rules_organization ON MES_EVENT_RULES(ORGANIZATION_ID);
+CREATE INDEX idx_event_conditions_event ON MES_EVENT_CONDITIONS(EVENT_ID);
+CREATE INDEX idx_event_conditions_sensor ON MES_EVENT_CONDITIONS(SENSOR_ID);
+CREATE INDEX idx_event_logs_event ON MES_EVENT_LOGS(EVENT_ID);
+CREATE INDEX idx_event_logs_sensor ON MES_EVENT_LOGS(SENSOR_ID);
 CREATE INDEX idx_sensor_data_sensor ON MES_SENSOR_DATA(SENSOR_ID);
 CREATE INDEX idx_sensor_data_sensor_time ON MES_SENSOR_DATA(SENSOR_ID, DATE_TIME DESC);
 --CREATE INDEX idx_dashboards_user ON MES_DASHBOARDS(USER_ID);

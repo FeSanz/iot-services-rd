@@ -350,9 +350,120 @@ async function sendTestEmail(email) {
     }
 }
 
+/**
+ * Envía la notificación de un evento disparado (módulo "Eventos").
+ * A diferencia de sendEmailNotification (plantilla fija de fallas), el asunto y
+ * cuerpo son configurables por regla (MES_EVENT_RULES.ACTIONS.emailSubject/emailBody).
+ * @param {number} organizationId - Organización dueña de la regla
+ * @param {string} [emailListCsv] - Lista de correos separada por comas definida en la regla; si viene vacía se usan los usuarios activos de la organización
+ * @param {string} subject - Asunto del correo
+ * @param {string} bodyHtml - Cuerpo del correo (HTML o texto plano, se envuelve en la plantilla)
+ */
+async function sendEventEmail(organizationId, emailListCsv, subject, bodyHtml) {
+    try {
+        const recipients = await resolveEventRecipients(organizationId, emailListCsv);
+
+        if (recipients.length === 0) {
+            console.warn(`⚠️ No se encontraron destinatarios para el evento de la organización ${organizationId}`);
+            return { success: false, message: 'No hay destinatarios disponibles', recipients: [] };
+        }
+
+        const htmlContent = wrapEventTemplate('#dc3545', '⚠️', subject, bodyHtml);
+
+        const info = await transporter.sendMail({
+            from: `"Sistema MES" <${process.env.SMTP_USER}>`,
+            to: recipients.join(', '),
+            subject,
+            html: htmlContent
+        });
+
+        return { success: true, messageId: info.messageId, recipients };
+    } catch (error) {
+        console.error('❌ Error al enviar correo de evento:', error);
+        throw error;
+    }
+}
+
+/**
+ * Envía la notificación de recuperación de un evento (la condición dejó de cumplirse).
+ */
+async function sendEventRecoveryEmail(organizationId, emailListCsv, subject, bodyHtml) {
+    try {
+        const recipients = await resolveEventRecipients(organizationId, emailListCsv);
+
+        if (recipients.length === 0) {
+            return { success: false, message: 'No hay destinatarios disponibles', recipients: [] };
+        }
+
+        const htmlContent = wrapEventTemplate('#28a745', '✅', subject, bodyHtml);
+
+        const info = await transporter.sendMail({
+            from: `"Sistema MES" <${process.env.SMTP_USER}>`,
+            to: recipients.join(', '),
+            subject,
+            html: htmlContent
+        });
+
+        return { success: true, messageId: info.messageId, recipients };
+    } catch (error) {
+        console.error('❌ Error al enviar correo de recuperación de evento:', error);
+        throw error;
+    }
+}
+
+async function resolveEventRecipients(organizationId, emailListCsv) {
+    if (emailListCsv && emailListCsv.trim() !== '') {
+        return emailListCsv.split(',').map(e => e.trim()).filter(Boolean);
+    }
+
+    const emailsResult = await pool.query(`
+        SELECT DISTINCT u.email
+        FROM mes_users u
+        INNER JOIN mes_users_org uo ON u.user_id = uo.user_id
+        WHERE uo.organization_id = $1
+        AND u.email IS NOT NULL
+        AND u.email != ''
+        AND u.enabled_flag = 'Y'
+    `, [organizationId]);
+
+    return emailsResult.rows.map(row => row.email);
+}
+
+function wrapEventTemplate(color, icon, subject, bodyHtml) {
+    return `
+        <!DOCTYPE html>
+        <html lang="es">
+        <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <style>
+                body { font-family: Arial, sans-serif; background-color: #f4f4f4; margin: 0; padding: 0; }
+                .container { max-width: 600px; margin: 20px auto; background-color: #ffffff; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); overflow: hidden; }
+                .header { background-color: ${color}; color: #ffffff; padding: 20px; text-align: center; }
+                .header h1 { margin: 0; font-size: 24px; }
+                .content { padding: 30px; color: #333333; line-height: 1.6; }
+                .footer { background-color: #f8f9fa; padding: 20px; text-align: center; font-size: 12px; color: #6c757d; }
+            </style>
+        </head>
+        <body>
+            <div class="container">
+                <div class="header"><h1>${icon} ${subject}</h1></div>
+                <div class="content">${bodyHtml}</div>
+                <div class="footer">
+                    <p>Este es un mensaje automático del módulo de Eventos del sistema MES.</p>
+                    <p>Por favor, no respondas a este correo.</p>
+                </div>
+            </div>
+        </body>
+        </html>
+    `;
+}
+
 module.exports = {
     sendEmailNotification,
     sendTestEmail,
     sendEmailNotificationRepaired,
+    sendEventEmail,
+    sendEventRecoveryEmail,
     transporter
 };

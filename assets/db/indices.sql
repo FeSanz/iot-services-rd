@@ -11,6 +11,9 @@ SELECT last_value FROM mes_sensor_data_sensor_data_id_seq;
 ALTER TABLE MES_DASHBOARDS
 ADD COLUMN BORDER_FLAG CHAR(1) DEFAULT 'Y';
 
+-- Pendiente de aplicar en Render: módulo de Eventos (reglas de alerta por sensor).
+-- Ver el CREATE TABLE de MES_EVENT_RULES / MES_EVENT_CONDITIONS / MES_EVENT_ACTIVE_STATES /
+-- MES_EVENT_LOGS en tables.sql. Reemplaza al MES_EVENTS anterior, que nunca se aplicó.
 /**********************/
 /*** Rendimiento de consultas por rango de tiempo (plan dashboards, Fase 1) ***/
 -- Pendiente de aplicar en Render. CONCURRENTLY no bloquea inserciones; NO correr dentro de una transacción.

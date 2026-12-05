@@ -1,5 +1,6 @@
 const pool = require('../../database/pool');
 const { notifySensorData } = require('../websocket/websocket');
+const { evaluateSensorRules } = require('./rule_engine');
 const { applySensorFormula } = require('./sensor_formula');
 
 async function sensorDataHandler(data) {
@@ -50,6 +51,12 @@ async function sensorDataHandler(data) {
 
     notifySensorData(sensorId, { data: payload });
 
+    try {
+        await evaluateSensorRules(sensorId);
+    } catch (err) {
+        console.error('[EVENTS] Error evaluando reglas para el sensor', sensorId, err);
+    }
+
     return {
         success: true,
         status: 201,
@@ -90,6 +97,7 @@ async function sensorsDataHandler(data) {
 
         const machine_id = machineResult.rows[0].machine_id;
         const results = [];
+        const touchedSensorIds = [];
 
         // Valores del mismo envío: una fórmula puede usar otras variables del dispositivo
         const batchVars = {};
@@ -140,10 +148,21 @@ async function sensorsDataHandler(data) {
             };
 
             notifySensorData(sensor_id, { data: payload });
+            touchedSensorIds.push(sensor_id);
             results.push({ sensor_var, status: 'OK' });
         }
 
         await client.query('COMMIT');
+
+        // Se evalúa después del COMMIT (fuera de la transacción) para no bloquear
+        // el pool con las consultas adicionales que hace el motor de reglas.
+        for (const sensor_id of touchedSensorIds) {
+            try {
+                await evaluateSensorRules(sensor_id);
+            } catch (err) {
+                console.error('[EVENTS] Error evaluando reglas para el sensor', sensor_id, err);
+            }
+        }
 
         return {
             success: true,
