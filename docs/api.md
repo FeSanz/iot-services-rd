@@ -78,6 +78,8 @@ Otros roles → 403. La compañía del usuario = la de sus organizaciones (la me
 | POST | `/sensorData` `{token, sensor_var, value, comment}` · `/sensorsData` (lote) | Ingesta → `handlers/sensor_data_handler.js` |
 | DELETE | `/sensorData/:id` | |
 | GET | `/sensorsData/export?type=excel|pdf&sensor=&start=&end=&period=&aggregation=` | `exportEndpoints.js` |
+| GET 🔓 | `/sensorsData/stats?sensors=1,2&start=ISO&end=ISO` | `history_report.js`. Por sensor: `count,min,max,avg,stddev,first,last,first_time,last_time` + nombre, color, icono y dispositivo. Permiso `history:view`. Máx. 24 sensores |
+| GET 🔓 | `/sensorsData/exportMulti?sensors=&start=&end=[&period=&aggregation=][&tz=-360]` | Excel de varios sensores: «Resumen» + «Datos» (pivote por lapso con `period`; lecturas sin agrupar si no, tope 200 000). `tz` = minutos respecto a UTC para que las fechas salgan en hora local |
 
 ## Dashboards — `dashboards.js`, `dashboardGroups.js`, `dashboard_data.js`
 Ver tabla en `mes/docs/dashboards-actual.md`. `mes_dashboards` = widget, `mes_dashboards_group` = dashboard. Las respuestas con `existError` ahora también traen `errorsExistFlag` (mismo valor).

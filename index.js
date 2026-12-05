@@ -67,6 +67,7 @@ app.use('/api', require('./services/fusion/codes.js') );
 app.use('/api', require('./services/mqtt/mqtt_routes'));
 app.use('/api', require('./services/iot/control')); // /control/command | /control/commands (widgets de control)
 
+app.use('/api', require('./services/iot/history_report')); // /sensorsData/stats | /sensorsData/exportMulti (varios sensores)
 app.use('/api', require('./services/iot/exportEndpoints'));
 
 const { initWebSocket } = require('./services/websocket/websocket');

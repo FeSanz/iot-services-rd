@@ -368,5 +368,10 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 - **LECTURA**: `mes_event_rules` (1 regla, organización 12) y `mes_event_logs` (0) para probar la pantalla de Eventos.
 - **SIMULADA**: avisos de cambios por WebSocket con un servidor de prueba en memoria (no toca la BD).
 
+## 2026-12-04 — Histórico con varios sensores
+
+- **LECTURA**: `GET /sensorsData/stats` y `GET /sensorsData/exportMulti` solo hacen `SELECT` sobre `mes_sensor_data`, `mes_sensors` y `mes_machines` (agregados por sensor y por lapso). Probados con los 14 sensores de «Planta Demo (prueba)».
+- Sin cambios de esquema ni de datos.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

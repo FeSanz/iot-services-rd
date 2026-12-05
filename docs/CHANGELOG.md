@@ -8,6 +8,13 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-04 — Histórico con varios sensores: estadísticas y Excel
+- **SQL: no hace falta nada en Render** (solo lecturas).
+- Nuevo `services/iot/history_report.js` (montado en `index.js` antes de `exportEndpoints`):
+  - `GET /sensorsData/stats?sensors=&start=&end=` — por sensor: registros, mín, máx, promedio, desviación, primer/último valor y fecha. Exactas (no dependen de los puntos que pinta la gráfica).
+  - `GET /sensorsData/exportMulti?sensors=&start=&end=[&period=&aggregation=][&tz=]` — Excel con hojas «Resumen» y «Datos» (con `period`: una fila por lapso y una columna por sensor; sin él: una fila por lectura, tope 200 000).
+  - Ambos con token y permiso `history:view`; máximo 24 sensores.
+
 ## 2026-12-04 — Tiempo real de cambios, WebSocket con latido, apariencia de dispositivos y color de sensores
 
 - **SQL: YA APLICADO en Render** (aditivo, al final de `assets/db/indices.sql`): `mes_machines.icon/image/latitude/longitude`, `mes_sensors.color`, `mes_organizations.icon/image`.
