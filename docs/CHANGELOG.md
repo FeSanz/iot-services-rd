@@ -8,6 +8,11 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-05 — Planta de demostración más completa (simulador y sembrado)
+- `scripts/simulador-planta.js`: tres equipos nuevos — **llenadora** (tanque de mezcla, agitador, dosificación, válvula, banda, botellas), **caldera** (quemador, presión y temperatura de vapor, nivel, alimentación, gas, chimenea) y **chiller** (agua helada, retorno, recirculación, torre). `SIM_ONLY=llenadora,caldera` limita los tipos que manda. Exporta `MODELS` para reutilizarlos.
+- `scripts/sembrar-planta-demo.js <organization_id> [--dias 21] [--paros 30]` (nuevo): crea los dispositivos y sensores que falten, rellena histórico simulado (una lectura cada 5 min, solo antes de la primera lectura de cada sensor) y agrega paros de andón pasados ya cerrados. Solo agrega; se puede repetir sin duplicar.
+- **Sin SQL de esquema en Render.** Los datos ya se sembraron en la organización 15 (ver `bitacora-bd.md`).
+
 ## 2026-12-05 — Correos con plantilla, avisos por rol y contraseñas por enlace
 - **SQL: YA APLICADO en Render** (aditivo): tablas `mes_email_templates` y `mes_password_resets` + índice. Al final de `assets/db/indices.sql`.
 - **Hay que configurar** (ver [correos-y-acceso.md](correos-y-acceso.md)): `SMTP_PORT` (hoy `87`, debe ser `465` o `587`), `APP_URL`; opcionales `MAIL_BRAND`, `MAIL_FROM`, `MAIL_TZ`.

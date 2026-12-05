@@ -400,5 +400,16 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 - **LECTURA**: `SELECT dashboard_id, dashboard_group_id, name, parameters->'scada', parameters->'layout' FROM mes_dashboards WHERE parameters->>'widgetType'='scada'` (solo existe el 393) y `SELECT * FROM mes_sensors WHERE sensor_id BETWEEN 286 AND 298`.
 - **DATOS** (scripts `upd-scada.js` y `upd2.js` del asistente): `UPDATE mes_dashboards SET parameters = jsonb_set(parameters, '{scada}', …) WHERE dashboard_id = 393`, dos veces. Cambios en el diagrama: `p2` pasa de bomba a **compresor**; la tarjeta `n2` (presión) se sustituye por el **medidor en línea** `g1` (sensor 294, alarma bajo 5) con tubería nueva `l4` (pulmón → medidor) y texto `x4`; `n1` (flujo) pasa a forma **etiqueta**; tuberías de agua con material Agua y de aire con Acero; alto de la vista 480 → 500. Sin cambios de esquema.
 
+## 2026-12-05 — Planta Demo (org 15): dispositivos, histórico y paros sembrados; SCADA completo
+- **LECTURA**: columnas y valores por omisión de `mes_machines`, `mes_sensors`, `mes_alerts`, `mes_sensor_data`; máquinas, sensores y conteo de lecturas y paros de la organización 15 (no tenía paros); catálogo `mes_failures` de la compañía 1; widgets del tablero 32.
+- **DATOS** (`node scripts/sembrar-planta-demo.js 15`):
+  - `INSERT mes_machines` → **144** «Línea 2 · Llenadora» (`L2-LLE`), **145** «Servicios · Caldera» (`SRV-CAL`), **146** «Servicios · Chiller» (`SRV-CHI`), con ubicación junto a la 142. `UPDATE mes_machines` → ubicación de la **143** (no tenía).
+  - `INSERT mes_sensors` → **300–323** (10 de la llenadora, 7 de la caldera, 7 del chiller), `created_by = 'demo'`.
+  - `INSERT mes_sensor_data` → 219 208 lecturas simuladas, una cada 5 min desde el 14-nov-2026: 37 028 (máq. 142), 37 028 (143), 60 480 (144), 42 336 (145), 42 336 (146). En los sensores que ya tenían datos solo se rellenó **antes** de su primera lectura.
+  - `INSERT mes_alerts` → **422 paros** cerrados (`status = 'completed'`) de los últimos 30 días en las máquinas 142–146, con fallas del catálogo de la compañía 1 (≈18 % programados).
+- **DATOS** (en vivo): el simulador corrió desde la PC del asistente con `SIM_ONLY=llenadora,caldera,chiller` (lecturas cada 10 s por `POST /api/sensorsData` en las máquinas 144–146) durante la sesión de trabajo.
+- **DATOS** (script `scada-planta.js` del asistente): `UPDATE mes_dashboards SET col_size = '12', parameters = jsonb_set(… '{scada}' …, '{layout}' = {x:0,y:61,w:12,h:16}) WHERE dashboard_id = 393` → diagrama de planta con 54 símbolos y 16 tuberías (agua de proceso, línea 2, vapor, aire comprimido, agua helada, línea 1).
+- Para deshacer lo sembrado: borrar `mes_alerts` y `mes_sensor_data` de las máquinas/sensores citados y las máquinas 144–146 con sus sensores 300–323.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
