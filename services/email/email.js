@@ -9,16 +9,21 @@ const transporter = nodemailer.createTransport({
     auth: {
         user: process.env.SMTP_USER,
         pass: process.env.SMTP_PASS
-    }
+    },
+    // Sin esto un servidor que no contesta deja el envío colgado 2 minutos
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 20000
 });
 
-// Verificar la conexión SMTP al iniciar
-transporter.verify((error, success) => {
-    if (error) {
-        console.error('❌ Error en la configuración SMTP:', error);
-    } else {
-    }
-});
+// Verificar la conexión SMTP al iniciar: un solo aviso corto (sin pila) y solo si hay configuración
+if (process.env.SMTP_HOST && process.env.SMTP_PORT) {
+    transporter.verify((error) => {
+        if (error) console.warn(`[SMTP] Sin conexión (${process.env.SMTP_HOST}:${process.env.SMTP_PORT}): ${error.code || error.message}. Los correos no saldrán; revisa SMTP_HOST/SMTP_PORT.`);
+    });
+} else {
+    console.warn('[SMTP] Sin configurar (SMTP_HOST/SMTP_PORT): los correos no saldrán.');
+}
 
 /**
  * Envía notificación por correo electrónico

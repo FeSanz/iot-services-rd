@@ -1,6 +1,14 @@
 # CHANGELOG — iot-services-rd
 
-Formato: `## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
+Formato: `## 2026-12-04 — Consola limpia y conexión a la BD más estable
+
+- **No requiere SQL en Render.**
+- `database/pool.js`: keep-alive, conexiones ociosas se sueltan a los 10 s, `pool.on('error')` y **un reintento para lecturas** (`SELECT`/`WITH`) cuando la conexión se cortó («Connection terminated unexpectedly»). Las escrituras no se reintentan.
+- SMTP (`services/email/email.js`): tiempos de espera de 10–20 s y un solo aviso corto si no conecta (antes imprimía la pila completa). Ojo: en `.env` local `SMTP_PORT=87` no es un puerto SMTP (587 o 465); no se cambió.
+- Cliente MQTT (`services/mqtt/mqtt_client.js`): avisa solo al perder y al recuperar la conexión (antes repetía «Error / Desconectado / Reintentando» cada 5 s).
+- Se quitaron `console.log` de depuración (`tokenService` imprimía el id de usuario al cerrar sesión; `sensors.js` el cuerpo de la petición; `shifts.js`).
+
+## AAAA-MM-DD — título` · qué cambió · por qué · archivos clave · ¿requiere SQL en Render?
 
 
 ## 2026-12-04 — Tema general por usuario

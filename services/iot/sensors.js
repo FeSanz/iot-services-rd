@@ -31,7 +31,6 @@ router.get('/sensors/:machineId', authenticateToken, async (req, res) => {
 router.post('/sensors/:machine_id', authenticateToken, requirePermission('devices', 'edit'), async (req, res) => {
     const { machine_id } = req.params;
     const { items } = req.body;
-    console.log(items)
     if (!Array.isArray(items) || items.length === 0) {
         return res.status(400).json({ error: 'No se recibieron sensores para insertar.' });
     }
@@ -70,7 +69,6 @@ router.post('/sensors/:machine_id', authenticateToken, requirePermission('device
 router.put('/sensors/:id', authenticateToken, requirePermission('devices', 'edit'), async (req, res) => {
     const sensorId = req.params.id;
     const { name, var: variable, icon, machine_id, updated_by, formula } = req.body;
-    console.log(req.body)
     try {
         const result = await pool.query(`UPDATE mes_sensors SET name = $1, var = $2, icon = $3, machine_id = $4, formula = $7, updated_date = CURRENT_TIMESTAMP, updated_by = $5 WHERE sensor_id = $6 RETURNING *`,
             [name, variable, icon, machine_id, updated_by, sensorId, formula]
