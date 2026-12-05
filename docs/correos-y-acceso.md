@@ -57,7 +57,7 @@ Cada una tiene asunto, título, cuerpo, texto del botón y color. Se cambian **p
 - `DELETE /email-templates/:key` — vuelve a la de omisión.
 - `POST /email-templates/:key/preview` — devuelve el HTML con datos de ejemplo; con `{ "send": true }` manda la versión guardada a tu correo.
 
-Todas piden sesión y permiso de administrar usuarios. Falta la pantalla para editarlas desde la app (hoy por API o directo en la tabla).
+Todas piden sesión y permiso de administrar usuarios. En la app se editan en **Usuarios → Correos** (texto, datos insertables, vista previa y «Enviarme prueba»).
 
 ## Contraseñas por enlace
 
