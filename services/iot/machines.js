@@ -55,7 +55,7 @@ router.get('/machinesByOrganizations', authenticateToken, async (req, res) => {
             SELECT
                 m.machine_id,
                 m.name AS machine_name,
-                m.code AS machine_code,
+                m.code AS machine_code, m.icon AS machine_icon, m.image AS machine_image, m.latitude, m.longitude,
                 m.organization_id
             FROM 
                 mes_machines m
@@ -95,7 +95,7 @@ router.get('/machinesAndSensors/:userId', authenticateToken, async (req, res) =>
     m.machine_id,
     m.name AS machine_name,
     m.token AS token,
-    m.code AS machine_code,
+    m.code AS machine_code, m.icon AS machine_icon, m.image AS machine_image, m.latitude, m.longitude,
     m.organization_id,
     COALESCE(
         json_agg(
@@ -103,7 +103,7 @@ router.get('/machinesAndSensors/:userId', authenticateToken, async (req, res) =>
                 'sensor_id', s.sensor_id,
                 'sensor_name', s.name,
                 'sensor_icon', s.icon,
-                'sensor_var', s.var,
+                'sensor_var', s.var, 'sensor_color', s.color,
                 'last_value', sd.value,
                 'last_date_time', sd.date_time
             )
@@ -153,7 +153,7 @@ router.get('/machinesAndSensorsByCompany/:companyId', authenticateToken, async (
           m.machine_id,
           m.name AS machine_name,
           m.token AS token,
-          m.code AS machine_code,
+          m.code AS machine_code, m.icon AS machine_icon, m.image AS machine_image, m.latitude, m.longitude,
           m.organization_id,
           COALESCE(
               json_agg(
@@ -161,7 +161,7 @@ router.get('/machinesAndSensorsByCompany/:companyId', authenticateToken, async (
                       'sensor_id', s.sensor_id,
                       'sensor_name', s.name,
                       'sensor_icon', s.icon,
-                      'sensor_var', s.var,
+                      'sensor_var', s.var, 'sensor_color', s.color,
                       'last_value', sd.value,
                       'last_date_time', sd.date_time
                   )
@@ -232,7 +232,7 @@ router.get('/machinesAndSensorsByOrganizations', authenticateToken, async (req, 
                 m.machine_id,
                 m.name AS machine_name,
                 m.token AS token,
-                m.code AS machine_code,
+                m.code AS machine_code, m.icon AS machine_icon, m.image AS machine_image, m.latitude, m.longitude,
                 m.organization_id,
                 m.is_active,
                 COALESCE(
@@ -241,7 +241,7 @@ router.get('/machinesAndSensorsByOrganizations', authenticateToken, async (req, 
                             'sensor_id', s.sensor_id,
                             'sensor_name', s.name,
                             'sensor_icon', s.icon,
-                            'sensor_var', s.var,
+                            'sensor_var', s.var, 'sensor_color', s.color,
                             'formula', s.formula,
                             'formula_enabled', s.formula_enabled,
                             'last_value', sd.value,
@@ -455,14 +455,39 @@ router.get('/machine/:machId', authenticateToken, async (req, res) => {
     }
 });
 //agregar nueva máquina
+// ---- Apariencia y ubicación del dispositivo (2026-12-04) ----
+const MAX_IMAGE_CHARS = 200000; // ~150 KB en base64; el frontend la reduce antes de enviarla
+/** Devuelve { ok, sets: [[columna, valor]] } con solo lo que venga en el body (undefined = no tocar, null/'' = borrar). */
+function machineLook(body) {
+    const sets = [];
+    if (body.machine_icon !== undefined) sets.push(['icon', body.machine_icon ? String(body.machine_icon).slice(0, 80) : null]);
+    if (body.machine_image !== undefined) {
+        const img = body.machine_image ? String(body.machine_image) : null;
+        if (img && (!/^data:image\/(png|jpeg|webp);base64,/.test(img) || img.length > MAX_IMAGE_CHARS)) return { ok: false, error: 'Imagen no válida o muy grande (máx. 150 KB)' };
+        sets.push(['image', img]);
+    }
+    for (const [key, lim] of [['latitude', 90], ['longitude', 180]]) {
+        if (body[key] === undefined) continue;
+        if (body[key] === null || body[key] === '') { sets.push([key, null]); continue; }
+        const n = Number(body[key]);
+        if (!Number.isFinite(n) || Math.abs(n) > lim) return { ok: false, error: 'Ubicación no válida' };
+        sets.push([key, n]);
+    }
+    return { ok: true, sets };
+}
+/** Color del sensor: #rgb / #rrggbb / #rrggbbaa, o null (= color del tema). */
+function sensorColor(v) { return typeof v === 'string' && /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v.trim()) ? v.trim().toLowerCase() : null; }
+
 router.post('/machines', authenticateToken, requirePermission('devices', 'edit'), async (req, res) => {
     const { organization_id, code, name, token, machine_class } = req.body;
+    const look = machineLook(req.body);
+    if (!look.ok) return res.status(400).json({ errorsExistFlag: true, message: look.error });
     try {
+        const cols = ['organization_id', 'code', 'name', 'token', 'class', ...look.sets.map(x => x[0])];
+        const vals = [organization_id, code, name, token, machine_class, ...look.sets.map(x => x[1])];
         const result = await pool.query(
-            `INSERT INTO MES_MACHINES(organization_id, code, name, token, class
-            ) VALUES($1, $2, $3, $4, $5)
-        RETURNING * `,
-            [organization_id, code, name, token, machine_class]
+            `INSERT INTO MES_MACHINES(${cols.join(', ')}) VALUES(${vals.map((_, i) => '$' + (i + 1)).join(', ')}) RETURNING * `,
+            vals
         );
         res.status(201).json({
             errorsExistFlag: false,
@@ -494,6 +519,8 @@ router.put('/machines/:id', authenticateToken, requirePermission('devices', 'edi
     const vars = sensors.map(s => String(s.sensor_var || '').trim()).filter(Boolean);
     const dup = vars.find((v, i) => vars.indexOf(v) !== i);
     if (dup) return res.status(400).json({ errorsExistFlag: true, message: `La variable «${dup}» está repetida` });
+    const look = machineLook(req.body);
+    if (!look.ok) return res.status(400).json({ errorsExistFlag: true, message: look.error });
 
     const client = await pool.connect();
     try {
@@ -502,10 +529,10 @@ router.put('/machines/:id', authenticateToken, requirePermission('devices', 'edi
         // 1. Actualizar solo el nombre de la máquina
         const updateMachine = await client.query(
             `UPDATE mes_machines
-             SET name = $1, code = $2, organization_id = COALESCE($4, organization_id)
+             SET name = $1, code = $2, organization_id = COALESCE($4, organization_id)${look.sets.map((x, i) => `, ${x[0]} = $${i + 5}`).join('')}
              WHERE machine_id = $3
              RETURNING *`,
-            [machine_name, machine_code, machineId, Number(organization_id) || null]
+            [machine_name, machine_code, machineId, Number(organization_id) || null, ...look.sets.map(x => x[1])]
         );
 
         if (updateMachine.rows.length === 0) {
@@ -522,16 +549,16 @@ router.put('/machines/:id', authenticateToken, requirePermission('devices', 'edi
                 // Si tiene ID, actualizar
                 await client.query(
                     `UPDATE mes_sensors
-                     SET name = $1, icon = $2, var = $3, formula = $6, formula_enabled = $7
+                     SET name = $1, icon = $2, var = $3, formula = $6, formula_enabled = $7, color = $8
                      WHERE sensor_id = $4 AND machine_id = $5`,
-                    [sensor_name, sensor_icon, sensor_var, sensor_id, machineId, formula, formulaEnabled]
+                    [sensor_name, sensor_icon, sensor_var, sensor_id, machineId, formula, formulaEnabled, sensorColor(sensor.sensor_color)]
                 );
             } else {
                 // Si no tiene ID, insertar uno nuevo
                 await client.query(
-                    `INSERT INTO mes_sensors (machine_id, name, icon, var, formula, formula_enabled)
-                     VALUES ($1, $2, $3, $4, $5, $6)`,
-                    [machineId, sensor_name, sensor_icon, sensor_var, formula, formulaEnabled]
+                    `INSERT INTO mes_sensors (machine_id, name, icon, var, formula, formula_enabled, color)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+                    [machineId, sensor_name, sensor_icon, sensor_var, formula, formulaEnabled, sensorColor(sensor.sensor_color)]
                 );
             }
         }

@@ -18,11 +18,35 @@ function initWebSocket(server) {
         wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
     });
 
+    // Latido (2026-12-04): cada 30 s se manda un ping; el socket que no contesta dos veces seguidas se cierra.
+    // Así no quedan conexiones muertas y los proxys (Render) no cortan las que están en silencio.
+    const heartbeat = setInterval(() => {
+        wss.clients.forEach((ws) => {
+            if (ws.isAlive === false) return ws.terminate();
+            ws.isAlive = false;
+            try { ws.ping(); } catch { }
+        });
+    }, 30000);
+    wss.on('close', () => clearInterval(heartbeat));
+
     wss.on('connection', (ws) => {
+        ws.isAlive = true;
+        ws.on('pong', () => { ws.isAlive = true; });
         ws.on('message', (msg) => {
+            ws.isAlive = true;
             try {
                 const data = JSON.parse(msg);
                 switch (data.typews) {
+                    // Latido desde el navegador (no puede ver los ping del protocolo): contesta para que sepa que sigue vivo
+                    case 'ping':
+                        if (ws.readyState === 1) ws.send('{"typews":"pong"}');
+                        break;
+                    // Cambios de configuración (tableros, dispositivos, usuarios…): ver notifyChange
+                    case 'changes':
+                        ws.changesCompany = data.company_id != null ? String(data.company_id) : null;
+                        ws.changesClient = data.client_id ? String(data.client_id).slice(0, 64) : null;
+                        ws.wsChanges = true;
+                        break;
                     case 'sensor':
                         if (data.sensor_id) {
                             ws.suscribedSensorId = data.sensor_id;
@@ -70,7 +94,7 @@ function initWebSocket(server) {
                         break;
                 }
             } catch (e) {
-                console.error('Error 1', e);
+                // mensaje que no es JSON: se ignora
             }
         });
         ws.on('close', () => {
@@ -78,7 +102,8 @@ function initWebSocket(server) {
         });
 
         ws.on('error', (error) => {
-            console.error('Error en WebSocket: ', error);
+            // ECONNRESET y similares son cortes normales del cliente: no ensucian la consola
+            if (!['ECONNRESET', 'EPIPE', 'ETIMEDOUT'].includes(error && error.code)) console.error('[WS] Error:', error && error.message);
         });
     });
 }
@@ -129,6 +154,27 @@ function notifyEvent(organization_id, payload, action) {
     });
 }
 
+/**
+ * Aviso de «algo cambió» (2026-12-04) para que los demás clientes recarguen lo que están viendo.
+ * No lleva datos, solo qué área y qué alcance: { typews: 'change', area, scope, action, origin }.
+ *   area    'dashboards' | 'devices' | 'users' | 'failures' | 'organizations'
+ *   scope   en tableros, el id del tablero (grupo) que el cliente tenía abierto (cabecera X-Change-Scope)
+ *   origin  id del cliente que hizo el cambio (cabecera X-Client-Id): ese cliente lo ignora
+ * Lo reciben los sockets suscritos con { typews: 'changes', company_id } de la misma empresa.
+ * Lo llama middleware/changeNotifier.js al terminar bien un POST/PUT/PATCH/DELETE.
+ */
+function notifyChange(area, payload = {}) {
+    if (!wss) return;
+    const { company_id, origin, ...rest } = payload;
+    const message = JSON.stringify({ typews: 'change', area, origin: origin || null, ...rest });
+    wss.clients.forEach((client) => {
+        if (client.readyState !== 1 || !client.wsChanges) return;
+        if (origin && client.changesClient === origin) return;
+        if (company_id != null && client.changesCompany !== null && client.changesCompany !== String(company_id)) return;
+        client.send(message);
+    });
+}
+
 function notifyNewWorkOrders(organizationId, payload) {
     if (!wss) {
         console.warn('WebSocket server de OT no inicializado');
@@ -157,6 +203,7 @@ module.exports = {
     initWebSocket,
     notifyAlert,
     notifyEvent,
+    notifyChange,
     notifySensorData,
     notifyNewWorkOrders,
     notifyWorkOrdersAdvance

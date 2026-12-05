@@ -358,5 +358,15 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 - **LECTURA**: sensores con fórmula → 2 (275 `sensor_value + 1`, 280 `sensor_value * sensor_value`), ambos habilitados; siguen evaluando igual con el motor nuevo.
 - **SIMULADA**: `POST /sensors/formula/test` en proceso (no toca la BD).
 
+## 2026-12-04 — Apariencia de dispositivos, color de sensores e icono de organizaciones
+
+- **LECTURA**: `information_schema.columns` de `mes_machines`, `mes_sensors`, `mes_organizations`, `mes_users`, `mes_companies`.
+- **ESQUEMA** (aditivo, también en `assets/db/indices.sql`):
+  - `ALTER TABLE mes_machines ADD COLUMN IF NOT EXISTS icon TEXT, ADD COLUMN IF NOT EXISTS image TEXT, ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION, ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION`
+  - `ALTER TABLE mes_sensors ADD COLUMN IF NOT EXISTS color TEXT`
+  - `ALTER TABLE mes_organizations ADD COLUMN IF NOT EXISTS icon TEXT, ADD COLUMN IF NOT EXISTS image TEXT`
+- **LECTURA**: `mes_event_rules` (1 regla, organización 12) y `mes_event_logs` (0) para probar la pantalla de Eventos.
+- **SIMULADA**: avisos de cambios por WebSocket con un servidor de prueba en memoria (no toca la BD).
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

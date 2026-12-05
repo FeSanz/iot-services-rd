@@ -9,15 +9,15 @@ Esquema de referencia en `assets/db/tables.sql` (no se aplica solo). Índices en
 | `mes_companies` | `company_id` | Empresa (tenant) |
 | `mes_settings` | → company | Config por empresa (`type`: Fusion, MQTT, …; name/value) |
 | `mes_users` | `user_id` | Usuarios (`role`, `level`, `rfid`, password en texto plano hoy) |
-| `mes_organizations` | → company | Plantas/organizaciones (`coordinates`, `bu_id`) |
+| `mes_organizations` | → company | Plantas/organizaciones (`coordinates`, `bu_id`, `icon`, `image`) |
 | `mes_users_org` | user ↔ organization | Acceso de usuario a organización |
 | `mes_roles` | → company (NULL = plantilla) | Roles con matriz `permissions` JSONB y alcance `dashboards INTEGER[]`; `mes_users.role_id`, `mes_users.dashboards` (recorte por usuario) y `mes_users.permissions` JSONB (ajustes del usuario sobre su rol). Plantilla `master` (role_id 19): control total, edita plantillas. `mes_users.preferences` JSONB: tema general del usuario. 2026-12-04 |
 | `mes_user_push_tokens` | → user | Tokens FCM (no está en `tables.sql`, sí en uso) |
 | `mes_failures` | → company | Catálogo de fallas |
 | `mes_items` | → company | Artículos |
 | `mes_shifts`, `mes_resources` | → organization | Turnos, recursos |
-| `mes_machines` | → organization | Máquinas (`token` = credencial del dispositivo, `work_center_*`) |
-| `mes_sensors` | → machine | Sensores (`var` = nombre de variable en la ingesta, `icon`, `formula` + `formula_enabled`: valor calculado al recibir, ver `lib/formula.js`) |
+| `mes_machines` | → organization | Máquinas (`token` = credencial del dispositivo, `work_center_*`; `icon`, `image` data URL reducida, `latitude`, `longitude` desde 2026-12-04) |
+| `mes_sensors` | → machine | Sensores (`var` = nombre de variable en la ingesta, `icon`, `formula` + `formula_enabled`: valor calculado al recibir, ver `lib/formula.js`; `color` = color propio del sensor, NULL = tema) |
 | `mes_sensor_data` | → sensor | **Serie de tiempo** (`value NUMERIC`, `date_time TIMESTAMPTZ`, `comment`) |
 | `mes_alerts` | → machine, failure | Alertas andon (status, tiempos de respuesta/reparación) |
 | `mes_work_orders` | → org, machine, item | OTs |

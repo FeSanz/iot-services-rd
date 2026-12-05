@@ -23,6 +23,8 @@ app.use(cors());
 // Imágenes de widgets: antes de express.json() global porque su POST usa un límite de 4 MB
 app.use('/api', require('./services/iot/assets'));
 app.use(express.json());
+// Avisa por WebSocket los cambios de configuración (tableros, dispositivos, usuarios…) a los demás clientes
+app.use('/api', require('./middleware/changeNotifier'));
 
 app.use('/api', require('./services/iot/auth'));
 app.use('/api', require('./services/iot/users'));

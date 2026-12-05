@@ -8,6 +8,13 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-04 — Tiempo real de cambios, WebSocket con latido, apariencia de dispositivos y color de sensores
+
+- **SQL: YA APLICADO en Render** (aditivo, al final de `assets/db/indices.sql`): `mes_machines.icon/image/latitude/longitude`, `mes_sensors.color`, `mes_organizations.icon/image`.
+- **Avisos de cambios** (`middleware/changeNotifier.js`, montado una vez en `index.js`): al terminar bien un POST/PUT/PATCH/DELETE de tableros, dispositivos/sensores, usuarios/roles, organizaciones o fallas se manda por WebSocket `{ typews:'change', area, scope, action, origin }` a los clientes suscritos con `{ typews:'changes', company_id, client_id }`. No lleva datos. Cabeceras opcionales del frontend: `X-Client-Id` (no se le avisa a quien hizo el cambio), `X-Change-Company`, `X-Change-Scope` (tablero abierto). No avisan: `/dashboards/data`, `/dashboards/dateRange`, `/sensors/formula/*`.
+- **WebSocket** (`services/websocket/websocket.js`): latido del servidor cada 30 s (cierra sockets muertos), responde `pong` al `{ typews:'ping' }` del navegador, y los cortes normales (`ECONNRESET`…) ya no ensucian la consola. Nuevo `notifyChange(area, payload)`.
+- `machines.js`: los listados devuelven `machine_icon`, `machine_image`, `latitude`, `longitude` y `sensor_color`; `POST /machines` y `PUT /machines/:id` los guardan (imagen: data URL png/jpeg/webp ≤ 200 000 caracteres; ubicación validada; `undefined` = no tocar, `null` = borrar). `sensors.js`: `color` en POST/PUT.
+
 ## 2026-12-04 — Consola limpia y conexión a la BD más estable
 
 - **No requiere SQL en Render.**

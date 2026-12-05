@@ -66,6 +66,8 @@ Otros roles → 403. La compañía del usuario = la de sus organizaciones (la me
 | GET/POST/PUT/DELETE | `/sensors/:machineId`, POST `/sensors/:machine_id`, `/sensors/:id` |
 | POST | `/sensors/formula/test` `{ formula, value, prev?, vars? }` → `{ ok, value }` o `{ ok: false, error }` (mismo motor que la ingesta, `lib/formula.js`). GET `/sensors/formula/functions` → nombres de funciones |
 
+**Apariencia y ubicación (2026-12-04).** `POST /machines` y `PUT /machines/:id` aceptan `machine_icon` (nombre de icono), `machine_image` (data URL png/jpeg/webp, máx. 200 000 caracteres), `latitude` y `longitude`; cada sensor acepta `sensor_color` (`#rrggbb` o `null` = color del tema). Los listados `machinesAndSensors*` los devuelven.
+
 ## Datos de sensor — `sensor_data.js` (activo), `sensor_data_original.js` (legado, no montado)
 | Método | Ruta | Notas |
 |---|---|---|
@@ -199,6 +201,13 @@ Mismo servidor HTTP. El cliente envía `{ typews, ... }`:
 | `events` | `organization_id` | `notifyEvent` |
 | `workorders-new` / `workorders-advance` | `organization_id` | `notifyNewWorkOrders` / `notifyWorkOrdersAdvance` |
 
+
+### Cambios de configuración en vivo (2026-12-04)
+
+- Suscripción: `{ "typews": "changes", "company_id": 1, "client_id": "<id de la pestaña>" }`.
+- Aviso: `{ "typews": "change", "area": "dashboards|devices|users|organizations|failures", "scope": "<id del tablero o null>", "action": "new|update|delete", "origin": "<client_id que lo hizo>" }`. Solo dice qué cambió; el cliente vuelve a pedir los datos por HTTP.
+- Lo emite `middleware/changeNotifier.js` según la ruta. El frontend manda `X-Client-Id`, `X-Change-Company` y, dentro de un tablero, `X-Change-Scope`.
+- Latido: el servidor hace `ping` cada 30 s y contesta `{"typews":"pong"}` a `{"typews":"ping"}`.
 
 ## Duplicar / importar tableros (`dashboard_transfer.js`)
 

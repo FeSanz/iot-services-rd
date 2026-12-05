@@ -106,3 +106,7 @@ ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS dashboards INTEGER[]; -- NULL = l
 ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS permissions JSONB; -- 2026-12-04 (YA APLICADO): ajustes del usuario sobre su rol, p. ej. {"dashboards":"edit"}; NULL = solo el rol
 ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS preferences JSONB; -- 2026-12-04 (YA APLICADO): tema general del usuario {theme, mode, dashboards}
 ALTER TABLE mes_sensors ADD COLUMN IF NOT EXISTS formula_enabled BOOLEAN NOT NULL DEFAULT TRUE; -- 2026-12-04 (YA APLICADO): FALSE = la fórmula queda guardada pero no se aplica
+-- 2026-12-04 (YA APLICADO): apariencia y ubicación de dispositivos, color de sensores, icono/imagen de organizaciones
+ALTER TABLE mes_machines ADD COLUMN IF NOT EXISTS icon TEXT, ADD COLUMN IF NOT EXISTS image TEXT, ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION, ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION; -- image = data URL reducida (≤150 KB)
+ALTER TABLE mes_sensors ADD COLUMN IF NOT EXISTS color TEXT; -- #rrggbb; NULL = color del tema
+ALTER TABLE mes_organizations ADD COLUMN IF NOT EXISTS icon TEXT, ADD COLUMN IF NOT EXISTS image TEXT;
