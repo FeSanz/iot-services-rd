@@ -194,6 +194,21 @@ Ejemplo (mqtt.js): `mqtt.connect('wss://iot-services-rd-ww45.onrender.com/mqtt',
   3. Aplicar y **reportar el nuevo estado** como lectura normal del mismo sensor (`sensores/<var>/data` o `POST /sensorData`). El widget marca "Confirmado" cuando la lectura llega con el valor enviado (espera 10 s).
 - Un equipo no puede suscribirse a comandos de otra máquina ni publicar en `comandos/`.
 
+## Correos y contraseñas por enlace — 2026-12-05
+Detalle en [correos-y-acceso.md](correos-y-acceso.md).
+
+| Ruta | Sesión | Qué hace |
+|---|---|---|
+| `POST /auth/forgot-password` `{ email }` | No | Manda el enlace (60 min). Siempre responde igual. 429 si se abusa. |
+| `GET /auth/reset-password/:token` | No | `{ kind: reset|invite, name, email, minLength }` o 404 si venció/se usó. |
+| `POST /auth/reset-password` `{ token, password }` | No | Guarda la contraseña (base64 como en el login; mínimo 8). |
+| `POST /users` sin `password` | Sí (`users` editar) | Crea el usuario y manda invitación (72 h). Responde `invited: true|false`. |
+| `POST /users/:id/invite` | Sí (`users` editar) | Reenvía el enlace. |
+| `GET /email-templates` | Sí (`users` admin) | Redacción vigente de cada plantilla, variables y si está cambiada. |
+| `PUT /email-templates/:key` | Sí (`users` admin) | Guarda `{ subject, title, body, button, accent }` (vacío = omisión). |
+| `DELETE /email-templates/:key` | Sí (`users` admin) | Vuelve a la de omisión. |
+| `POST /email-templates/:key/preview` | Sí (`users` admin) | HTML con datos de ejemplo; `{ send: true }` la manda a tu correo. |
+
 ## KPIs de paros (`kpis.js`) — 2026-12-05
 `GET /kpis/summary` (sesión). Parámetros: `organization` (obligatorio, debe ser del usuario), `start` y `end` (ISO; máximo 400 días), `machines` (ids separados por coma; vacío = todas), `tz` (minutos al oeste de UTC, p. ej. `360`, para alinear días), `bucket` (`hour`·`day`·`week`·`month`; por omisión según el rango).
 

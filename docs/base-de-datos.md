@@ -27,6 +27,10 @@ Esquema de referencia en `assets/db/tables.sql` (no se aplica solo). Índices en
 | `mes_dashboards` | → dashboards_group | **Widget** — `index`, `col_size`, `date_range`, `color`, `border_flag`, `parameters JSONB` |
 | `mes_event_rules` / `_conditions` / `_active_states` / `_logs` | → organization, sensor | Módulo Eventos (ya creadas en producción) |
 
+### Correos y contraseñas (2026-12-05)
+- `mes_email_templates` (`company_id`, `key`, `subject`, `title`, `body`, `button`, `accent`, `updated_by`, `updated_at`; único `company_id + key`): redacción de correos cambiada por la compañía. Campo `NULL` = texto de omisión de `lib/mail_templates.js`.
+- `mes_password_resets` (`user_id`, `token_hash` único, `kind` reset|invite, `expires_at`, `used_at`, `created_at`): enlaces de un solo uso. Solo se guarda el sha256 del token.
+
 ## Índices relevantes
 
 - `idx_sensor_data_sensor (sensor_id)`.

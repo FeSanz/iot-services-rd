@@ -25,12 +25,15 @@ async function sendNotification(organization, title, alert_id, body) {
         }
 
         // Obtener tokens de todos los usuarios de esas organizaciones
+        // Solo quienes tienen el área «Eventos» en su rol (andón, administradores…); antes iba a toda la organización
+        const { alertRecipients } = require('../email/mailer');
+        const userIds = (await alertRecipients(organization)).map(u => u.user_id);
+        if (userIds.length === 0) return;
         const tokensRes = await pool.query(`
-            SELECT ut.token
+            SELECT DISTINCT ut.token
             FROM mes_user_push_tokens ut
-            JOIN mes_users_org uo ON ut.user_id = uo.user_id
-            WHERE uo.organization_id = $1
-        `, [organization]);
+            WHERE ut.user_id = ANY($1::int[])
+        `, [userIds]);
 
         const tokens = tokensRes.rows.map(r => r.token);
 

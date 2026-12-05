@@ -8,6 +8,18 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-05 — Correos con plantilla, avisos por rol y contraseñas por enlace
+- **SQL: YA APLICADO en Render** (aditivo): tablas `mes_email_templates` y `mes_password_resets` + índice. Al final de `assets/db/indices.sql`.
+- **Hay que configurar** (ver [correos-y-acceso.md](correos-y-acceso.md)): `SMTP_PORT` (hoy `87`, debe ser `465` o `587`), `APP_URL`; opcionales `MAIL_BRAND`, `MAIL_FROM`, `MAIL_TZ`.
+- `lib/mail_templates.js` (+ pruebas): una maqueta HTML adaptable y seis redacciones (`alert_new`, `alert_repaired`, `event_fired`, `event_recovered`, `password_reset`, `user_invite`) con variables `{{así}}`.
+- `services/email/mailer.js`: `sendTemplate` (redacción de la compañía si la cambió; un correo por destinatario; nunca lanza), `alertRecipients` (usuarios activos de la organización con el área **Eventos**) y `sendAlertEmail`.
+- `services/iot/email_templates.js`: `GET/PUT/DELETE /email-templates[/:key]` y `POST /email-templates/:key/preview`.
+- `services/iot/password_reset.js`: `POST /auth/forgot-password`, `GET /auth/reset-password/:token`, `POST /auth/reset-password`. Token de un solo uso; en la BD solo su hash.
+- `users.js`: `POST /users` sin contraseña = invitación por correo (si hay SMTP); `POST /users/:id/invite` reenvía el enlace.
+- `alerts.js`: el correo de **paro nuevo** se activa (estaba comentado) y el de resuelto usa la plantilla nueva; ya no frenan la respuesta. Siguen dependiendo de `EMAIL_FLAG`.
+- `notifications.js`: la notificación al móvil va solo a quienes tienen el área Eventos (antes a toda la organización).
+- No se tocó `services/email/email.js` ni el motor de eventos.
+
 ## 2026-12-05 — KPIs de paros (`GET /kpis/summary`)
 - **SQL: no hace falta nada en Render** (solo lectura de `mes_alerts`, `mes_failures` y `mes_machines`).
 - `lib/kpis.js` (`computeKpis`, puro, con pruebas en `lib/kpis.test.js`: `node lib/kpis.test.js`). Definiciones: paro programado = fallas de tipo «Paro programado»; disponibilidad = tiempo operando / tiempo planeado; paros = no programados que empezaron en el periodo; MTTR = paro no programado / paros; MTBF = tiempo operando / paros; MTTA = promedio de (atención − inicio). Un paro abierto llega hasta «ahora». Rendimiento, calidad y OEE van en `null` (no hay conteo de piezas).

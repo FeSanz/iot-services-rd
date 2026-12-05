@@ -388,5 +388,13 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 - **SIMULADA**: atender/finalizar/asignar falla y alta/edición/borrado de fallas **no se ejecutaron** (backend de pruebas con escrituras bloqueadas): no se modificó ninguna fila.
 - Código: `PUT /failures/:id` excluye la propia fila al buscar nombre repetido (`AND failure_id <> $3`). Sin cambios de esquema.
 
+## 2026-12-05 — Correos con plantilla y contraseñas por enlace
+
+- **ESQUEMA (aplicado)**: `CREATE TABLE IF NOT EXISTS mes_email_templates (…)`, `CREATE TABLE IF NOT EXISTS mes_password_resets (…)` y `CREATE INDEX IF NOT EXISTS idx_password_resets_user`. Texto completo al final de `assets/db/indices.sql`. Aditivo: no toca tablas existentes.
+- **LECTURA**: `information_schema` para confirmar que las dos tablas no existían y que quedaron creadas (10 y 7 columnas); columnas de `mes_users`.
+- **LECTURA**: usuarios activos por rol y cuántos tienen token de notificaciones (Admin 7/2, Andon 3/1, SuperAdmin 10/3), para ver a quién afecta el filtro por rol.
+- **LECTURA**: `GET /email-templates` y la vista previa leen `mes_email_templates` (vacía).
+- **Sin datos escritos**: `POST /auth/forgot-password` se probó con un correo inexistente y `POST /auth/reset-password` con un token inválido (no cambian filas). Crear usuario sin contraseña, invitar y guardar plantillas **no se ejecutaron**. Las dos tablas nuevas siguen vacías.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

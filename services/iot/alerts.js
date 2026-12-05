@@ -5,7 +5,7 @@ const authenticateToken = require('../../middleware/authenticateToken');
 const { requirePermission } = require('../../middleware/permissions');
 const { notifyAlert } = require('../websocket/websocket');
 const { sendNotification } = require('./notifications');
-const { sendEmailNotification, sendEmailNotificationRepaired } = require('../email/email');
+const { sendAlertEmail } = require('../email/mailer');
 const { selectByParamsFromDB } = require("../../models/sql-execute");
 
 router.get('/alerts/:companyId', authenticateToken, async (req, res) => {
@@ -557,19 +557,10 @@ router.post('/alerts', async (req, res) => {
                 [companyId]
             );
 
-            /*if (emailFlagResult.rows.length > 0 && emailFlagResult.rows[0].value == 'true') {
-                // TODO: Integración futura - Enviar notificación por correo
-                try {
-                    await sendEmailNotification(
-                        payload.organization_id,
-                        "❌ Nueva falla",
-                        payload.alert_id,
-                        `Máquina: ${payload.machine_name}\nFalla: ${payload.failure_name}`
-                    );
-                } catch (err) {
-                    console.error('Error al enviar notificación por correo:', err);
-                }
-            }*/
+            if (emailFlagResult.rows.length > 0 && emailFlagResult.rows[0].value == 'true') {
+                // sin await: el correo no retrasa la respuesta al equipo
+                sendAlertEmail(payload.organization_id, payload, false);
+            }
 
             // Respuesta
             return res.json({
@@ -803,16 +794,7 @@ router.put('/alerts/:alertId/repair', authenticateToken, requirePermission('even
             );
 
             if (emailFlagResult.rows.length > 0 && emailFlagResult.rows[0].value == 'true') {
-                try {
-                    await sendEmailNotificationRepaired(
-                        payload.organization_id,
-                        "✅ Falla solucionada",
-                        payload.alert_id,
-                        `Máquina: ${payload.machine_name}\nFalla: ${payload.failure_name}`
-                    );
-                } catch (err) {
-                    console.error('Error al enviar notificación por correo:', err);
-                }
+                sendAlertEmail(payload.organization_id, payload, true);
             }
         }
 

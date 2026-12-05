@@ -4,6 +4,9 @@ const authenticateToken = require('../../middleware/authenticateToken');
 const tokenService = require('../../middleware/tokenService');
 const pool = require('../../database/pool');
 const { hashPassword } = require('../../lib/passwords');
+const crypto = require('crypto');
+const { sendInvite } = require('./password_reset');
+const { smtpConfigured } = require('../email/mailer');
 const { companyOf, isSetupMode } = require('../../middleware/roles');
 const { forgetAccess, requirePermission, hasPermission, loadAccess } = require('../../middleware/permissions');
 const { accessForUser, normalizePermissions, LEGACY_MATRIX, isMaster } = require('./permissions');
@@ -130,7 +133,9 @@ router.post('/users', authenticateToken, async (req, res) => {
         if (role === 'SuperAdmin' && req.user.role !== 'SuperAdmin') return deny(res, 403, 'Solo un Super Administrador asigna ese rol');
         if (!String(name || '').trim()) return deny(res, 400, 'Falta el nombre');
         if (!EMAIL.test(String(email || '').trim())) return deny(res, 400, 'Correo no válido');
-        if (!password) return deny(res, 400, 'Falta la contraseña');
+        // Sin contraseña: se le manda un enlace para que la cree (necesita correo configurado)
+        const invite = !password;
+        if (invite && (setup || !smtpConfigured())) return deny(res, 400, setup ? 'Falta la contraseña' : 'Falta la contraseña (el correo de invitaciones no está configurado)');
 
         const dup = await client.query('SELECT 1 FROM mes_users WHERE LOWER(email) = LOWER($1)', [String(email).trim()]);
         if (dup.rowCount) return deny(res, 409, 'Ya existe un usuario con ese correo');
@@ -150,7 +155,7 @@ router.post('/users', authenticateToken, async (req, res) => {
             `INSERT INTO mes_users (role, name, type, password, email, enabled_flag)
        VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING user_id`,
-            [role, String(name).trim(), type || 'USER', hashPassword(password), String(email).trim(), enabled_flag === 'N' ? 'N' : 'Y']
+            [role, String(name).trim(), type || 'USER', hashPassword(invite ? crypto.randomBytes(32).toString('hex') : password), String(email).trim(), enabled_flag === 'N' ? 'N' : 'Y']
         );
         const user_id = insertUserResult.rows[0].user_id;
         if ('role_id' in extra || 'dashboards' in extra || 'permissions' in extra) {
@@ -165,10 +170,13 @@ router.post('/users', authenticateToken, async (req, res) => {
             );
         }
         await client.query('COMMIT');
+        let invited = null;
+        if (invite) invited = await sendInvite({ user_id, name: String(name).trim(), email: String(email).trim() }, req);
         res.status(201).json({
             errorsExistFlag: false,
-            message: 'OK',
-            user_id
+            message: invite ? (invited.ok ? 'Invitación enviada' : 'Usuario creado, pero la invitación no salió') : 'OK',
+            user_id,
+            invited: invite ? !!invited.ok : undefined
         });
 
     } catch (error) {
@@ -178,6 +186,23 @@ router.post('/users', authenticateToken, async (req, res) => {
         res.status(500).json({ error: 'Error al crear usuario' });
     } finally {
         client.release();
+    }
+});
+
+// Enviar (o reenviar) el enlace para que el usuario cree su contraseña
+router.post('/users/:user_id/invite', authenticateToken, requirePermission('users', 'edit'), async (req, res) => {
+    try {
+        const id = parseInt(req.params.user_id, 10);
+        const target = await targetInCompany(pool, id, await companyOf(req.user.user_id));
+        if (!target) return deny(res, 404, 'Usuario no encontrado');
+        if (!smtpConfigured()) return deny(res, 400, 'El correo no está configurado');
+        const u = (await pool.query('SELECT user_id, name, email FROM mes_users WHERE user_id = $1', [id])).rows[0];
+        const r = await sendInvite(u, req);
+        if (!r.ok) return deny(res, 502, 'No se pudo enviar el correo');
+        res.json({ errorsExistFlag: false, message: 'Enlace enviado' });
+    } catch (error) {
+        console.error('Error al invitar:', error.message);
+        res.status(500).json({ errorsExistFlag: true, message: 'Error al enviar' });
     }
 });
 
