@@ -396,5 +396,9 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 - **LECTURA**: `GET /email-templates` y la vista previa leen `mes_email_templates` (vacía).
 - **Sin datos escritos**: `POST /auth/forgot-password` se probó con un correo inexistente y `POST /auth/reset-password` con un token inválido (no cambian filas). Crear usuario sin contraseña, invitar y guardar plantillas **no se ejecutaron**. Las dos tablas nuevas siguen vacías.
 
+## 2026-12-05 — SCADA de ejemplo actualizado (widget 393)
+- **LECTURA**: `SELECT dashboard_id, dashboard_group_id, name, parameters->'scada', parameters->'layout' FROM mes_dashboards WHERE parameters->>'widgetType'='scada'` (solo existe el 393) y `SELECT * FROM mes_sensors WHERE sensor_id BETWEEN 286 AND 298`.
+- **DATOS** (scripts `upd-scada.js` y `upd2.js` del asistente): `UPDATE mes_dashboards SET parameters = jsonb_set(parameters, '{scada}', …) WHERE dashboard_id = 393`, dos veces. Cambios en el diagrama: `p2` pasa de bomba a **compresor**; la tarjeta `n2` (presión) se sustituye por el **medidor en línea** `g1` (sensor 294, alarma bajo 5) con tubería nueva `l4` (pulmón → medidor) y texto `x4`; `n1` (flujo) pasa a forma **etiqueta**; tuberías de agua con material Agua y de aire con Acero; alto de la vista 480 → 500. Sin cambios de esquema.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
