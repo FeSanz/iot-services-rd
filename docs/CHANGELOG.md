@@ -8,6 +8,13 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-05 — Organizaciones: icono, imagen y edición
+- **SQL: no hace falta nada en Render** (las columnas `mes_organizations.icon` / `image` ya estaban aplicadas).
+- `GET /admin/organizations` agrega `Icon`, `Image` y `Coordinates`.
+- `PUT /admin/organizations/:id` (SuperAdmin, nuevo): `name`, `location`, `work_method`, `icon`, `image`; solo cambia lo que llega.
+- `POST /admin/organizations` acepta `icon` / `image`.
+- Imagen: data URL png/jpeg/webp de hasta 200 000 caracteres (la app la reduce a 256 px); icono: nombre de ionicon.
+
 ## 2026-12-04 — Histórico con varios sensores: estadísticas y Excel
 - **SQL: no hace falta nada en Render** (solo lecturas).
 - Nuevo `services/iot/history_report.js` (montado en `index.js` antes de `exportEndpoints`):

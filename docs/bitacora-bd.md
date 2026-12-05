@@ -373,5 +373,12 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 - **LECTURA**: `GET /sensorsData/stats` y `GET /sensorsData/exportMulti` solo hacen `SELECT` sobre `mes_sensor_data`, `mes_sensors` y `mes_machines` (agregados por sensor y por lapso). Probados con los 14 sensores de «Planta Demo (prueba)».
 - Sin cambios de esquema ni de datos.
 
+## 2026-12-05 — Organizaciones con icono e imagen
+
+- **LECTURA**: `select organization_id, code, name, location, coordinates, icon, length(image) from mes_organizations` — para ver el formato de `coordinates` (hay dos: `(lng,lat)` y `{ "x": lng, "y": lat }`; la app lee ambos) y confirmar que `icon`/`image` existen y están vacías.
+- **LECTURA**: `GET /admin/organizations` ahora también trae `icon`, `image` y `coordinates::text`.
+- **SIMULADA**: `PUT /admin/organizations/:id` (UPDATE de `name`, `location`, `work_method`, `icon`, `image`) solo se probó contra el backend de pruebas con escrituras bloqueadas: **no se modificó ninguna fila**.
+- Sin cambios de esquema.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

@@ -3,6 +3,7 @@
 //   GET  /admin/company                       → compañía del usuario (misma forma que en el login) para refrescar la sesión
 //   GET  /admin/organizations                 → organizaciones de la compañía con sus miembros
 //   POST /admin/organizations                 → crea una organización (coordenadas opcionales) y liga al creador + usuarios
+//   PUT  /admin/organizations/:id             → nombre, ubicación, método, icono e imagen (2026-12-04)
 //   PUT  /admin/organizations/:id/members     → reemplaza los usuarios ligados (el SuperAdmin que edita no se quita;
 //                                               quien solo tiene esta organización tampoco, para no dejarlo sin acceso)
 const express = require('express');
@@ -29,6 +30,14 @@ async function companyOf(userId) {
 }
 
 const cleanText = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
+/** Icono: nombre de ionicon. Imagen: data URL pequeña (la app la reduce antes de enviarla). null = quitar. */
+const cleanIcon = (v) => (typeof v === 'string' && /^[a-z0-9-]{1,40}$/.test(v) ? v : null);
+const IMAGE_MAX = 200000;
+function cleanImage(v) {
+    if (v == null || v === '') return { ok: true, value: null };
+    if (typeof v !== 'string' || v.length > IMAGE_MAX || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v)) return { ok: false };
+    return { ok: true, value: v };
+}
 const cleanIds = (arr) => Array.from(new Set((Array.isArray(arr) ? arr : [])
     .map(v => parseInt(v, 10)).filter(v => Number.isInteger(v) && v > 0)));
 
@@ -64,6 +73,7 @@ router.get('/admin/organizations', authenticateToken, requireSuperAdmin, async (
         const r = await pool.query(`
             SELECT o.organization_id AS "OrganizationId", o.code AS "Code", o.name AS "Name", o.location AS "Location",
                    o.work_method AS "WorkMethod", o.company_id AS "CompanyId",
+                   o.icon AS "Icon", o.image AS "Image", o.coordinates::text AS "Coordinates",
                    COALESCE(array_agg(uo.user_id ORDER BY uo.user_id) FILTER (WHERE uo.user_id IS NOT NULL), '{}') AS "UserIds"
             FROM mes_organizations o
             LEFT JOIN mes_users_org uo ON uo.organization_id = o.organization_id
@@ -93,6 +103,9 @@ router.post('/admin/organizations', authenticateToken, requireSuperAdmin, async 
     const location = cleanText(req.body.location, 200) || null;
     const workMethod = ['PROCESOS', 'DISCRETA'].includes(req.body.work_method) ? req.body.work_method : null;
     if (!code || !name) return res.status(400).json({ errorsExistFlag: true, message: 'Código y nombre son obligatorios' });
+    const image = cleanImage(req.body.image);
+    if (!image.ok) return res.status(400).json({ errorsExistFlag: true, message: 'Imagen no válida o muy grande' });
+    const icon = image.value ? null : cleanIcon(req.body.icon);
 
     const client = await pool.connect();
     try {
@@ -103,8 +116,8 @@ router.post('/admin/organizations', authenticateToken, requireSuperAdmin, async 
 
         await client.query('BEGIN');
         const ins = await client.query(`
-            INSERT INTO mes_organizations (company_id, code, name, location, work_method)
-            VALUES ($1, $2, $3, $4, $5) RETURNING organization_id`, [companyId, code, name, location, workMethod]);
+            INSERT INTO mes_organizations (company_id, code, name, location, work_method, icon, image)
+            VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING organization_id`, [companyId, code, name, location, workMethod, icon, image.value]);
         const orgId = ins.rows[0].organization_id;
         const members = await usersInCompany(client, companyId, cleanIds(req.body.user_ids));
         const all = Array.from(new Set([req.user.user_id, ...members]));
@@ -119,6 +132,41 @@ router.post('/admin/organizations', authenticateToken, requireSuperAdmin, async 
         res.status(500).json({ errorsExistFlag: true, message: 'Error al crear la organización' });
     } finally {
         client.release();
+    }
+});
+
+// Datos y apariencia de una organización de la compañía. Solo cambia lo que llega en el cuerpo.
+router.put('/admin/organizations/:id', authenticateToken, requireSuperAdmin, async (req, res) => {
+    const orgId = parseInt(req.params.id, 10);
+    if (!Number.isInteger(orgId)) return res.status(400).json({ errorsExistFlag: true, message: 'Organización inválida' });
+    const b = req.body || {};
+    const sets = [], vals = [];
+    const set = (col, v) => { vals.push(v); sets.push(`${col} = $${vals.length}`); };
+    if (b.name !== undefined) {
+        const name = cleanText(b.name, 120);
+        if (!name) return res.status(400).json({ errorsExistFlag: true, message: 'El nombre es obligatorio' });
+        set('name', name);
+    }
+    if (b.location !== undefined) set('location', cleanText(b.location, 200) || null);
+    if (b.work_method !== undefined) set('work_method', ['PROCESOS', 'DISCRETA'].includes(b.work_method) ? b.work_method : null);
+    if (b.image !== undefined) {
+        const image = cleanImage(b.image);
+        if (!image.ok) return res.status(400).json({ errorsExistFlag: true, message: 'Imagen no válida o muy grande' });
+        set('image', image.value);
+    }
+    if (b.icon !== undefined) set('icon', cleanIcon(b.icon));
+    if (!sets.length) return res.status(400).json({ errorsExistFlag: true, message: 'Nada que actualizar' });
+    try {
+        const companyId = await companyOf(req.user.user_id);
+        vals.push(orgId, companyId);
+        const r = await pool.query(
+            `UPDATE mes_organizations SET ${sets.join(', ')} WHERE organization_id = $${vals.length - 1} AND company_id = $${vals.length}
+             RETURNING organization_id`, vals);
+        if (!r.rowCount) return res.status(404).json({ errorsExistFlag: true, message: 'Organización no encontrada' });
+        res.json({ errorsExistFlag: false, message: 'Organización actualizada', organization_id: orgId });
+    } catch (error) {
+        console.error('Error al actualizar organización:', error);
+        res.status(500).json({ errorsExistFlag: true, message: 'Error al actualizar la organización' });
     }
 });
 

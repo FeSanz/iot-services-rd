@@ -51,8 +51,9 @@ Las listas de tableros (`byOrganizations`, `company/:id`) solo traen los del alc
 | Método | Ruta | Notas |
 |---|---|---|
 | GET | `/admin/company` | Compañía del usuario con la misma forma que en el login (`Organizations`, `Settings`); sirve para refrescar la sesión. Cualquier usuario autenticado. |
-| GET | `/admin/organizations` | Organizaciones de la compañía con `UserIds` (miembros). |
-| POST | `/admin/organizations` | `{code, name, location?, work_method?: 'PROCESOS'\|'DISCRETA', user_ids?}` → 201 `{organization_id, user_ids}`. Liga al creador. Código repetido → 409. Solo liga usuarios de la misma compañía. |
+| GET | `/admin/organizations` | Organizaciones de la compañía con `UserIds` (miembros), `Icon`, `Image` y `Coordinates`. |
+| POST | `/admin/organizations` | `{code, name, location?, work_method?: 'PROCESOS'\|'DISCRETA', user_ids?, icon?, image?}` → 201 `{organization_id, user_ids}`. Liga al creador. Código repetido → 409. Solo liga usuarios de la misma compañía. |
+| PUT | `/admin/organizations/:id` | `{name?, location?, work_method?, icon?, image?}` (2026-12-05). `icon` = nombre de ionicon; `image` = data URL png/jpeg/webp ≤ 200 000 caracteres (`null` la quita). 404 si no es de la compañía. |
 | PUT | `/admin/organizations/:id/members` | `{user_ids}` reemplaza los miembros. Nunca quita al SuperAdmin que edita ni a quien solo tiene esa organización (`kept_only_org`). |
 
 Otros roles → 403. La compañía del usuario = la de sus organizaciones (la menor si hay varias).
