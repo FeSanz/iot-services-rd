@@ -415,5 +415,8 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 
 - **DATOS** (2026-12-05, a pedido del usuario): `UPDATE mes_users SET email = '<correo corporativo>' WHERE user_id = 1` → 1 fila; cambia el correo de acceso del usuario 1 (SuperAdmin) del Gmail personal al corporativo. Antes se verificó que el correo nuevo no existía en otra cuenta. Contraseña, rol y permisos sin cambios.
 
+- **LECTURA** (2026-12-05, Eventos): esquema de `mes_event_*`, reglas y bitácora existentes, y frecuencia y duración de la señal «Paro / alarma» (sensor 292) en 48 h para elegir un disparo poco frecuente.
+- **DATOS** (2026-12-05, a pedido del usuario): `INSERT mes_event_rules` → regla **3** «Prueba: alarma prolongada en Línea 1» (organización 15, `sendEmail` al correo del usuario 1, sin repetición ni correo de recuperación) e `INSERT mes_event_conditions` → sensor 292 `== 1` con retardo de 30 min (≈6 avisos al día con los datos simulados). Para quitarla: `DELETE FROM mes_event_rules WHERE event_id = 3` (o apagarla en Sensores → Eventos).
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
