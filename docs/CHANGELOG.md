@@ -8,6 +8,11 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-05 — Broker MQTT: TCP solo interno en Render
+
+- `iot/mqtt_broker.js`: con la variable `RENDER` el puerto 1883 escucha en `127.0.0.1`. El sondeo de puertos de Render le mandaba HTTP cada segundo y llenaba el log de `connectionError … puback`.
+- `MQTT_BROKER_HOST` fuerza otra interfaz. En local no cambia nada; `/mqtt` (WebSocket) sigue igual.
+
 ## 2026-12-05 — Consumo de datos, control «Entrada de valor» y simuladores ESP32
 
 - `GET /admin/usage` (`services/iot/usage.js`, solo SuperAdmin, solo lectura): peso estimado de lo guardado por planta, dispositivo, sensor, tablero y usuario. El conteo por sensor tarda ~15–20 s; se guarda 30 min en memoria por compañía (`?refresh=1` recalcula, máx. una vez por minuto).

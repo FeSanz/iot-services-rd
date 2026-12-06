@@ -19,6 +19,10 @@ const { sensorDataHandler, sensorsDataHandler } = require('../handlers/sensor_da
 // identifica el puerto del broker EXTERNO al que se conecta mqtt_client.js.
 // Usamos una variable separada para el puerto de este broker local.
 const PORT = parseInt(process.env.MQTT_BROKER_PORT) || 1883;
+// En Render el 1883 no sale a internet y su sondeo de puertos (HTTP) llenaba el log de
+// connectionError. Ahí el TCP escucha solo en loopback; los equipos entran por /mqtt.
+// MQTT_BROKER_HOST lo fuerza (p. ej. 0.0.0.0).
+const HOST = process.env.MQTT_BROKER_HOST || (process.env.RENDER ? '127.0.0.1' : undefined);
 
 // ================================================================
 // AUTENTICACIÓN DE DISPOSITIVO
@@ -217,8 +221,8 @@ async function startMqttBroker() {
     brokerInstance = aedes;
     const server = net.createServer(aedes.handle);
 
-    server.listen(PORT, () => {
-        console.log(`[MQTT-BROKER] Broker Aedes escuchando en puerto ${PORT}${WS_ENABLED ? ' y en /mqtt (WebSocket)' : ''}`);
+    server.listen(PORT, HOST, () => {
+        console.log(`[MQTT-BROKER] Broker Aedes escuchando en ${HOST ? HOST + ':' : 'puerto '}${PORT}${WS_ENABLED ? ' y en /mqtt (WebSocket)' : ''}`);
     });
 
     server.on('error', (err) => {
