@@ -8,6 +8,11 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-06 — Broker MQTT: sin puerto TCP en Render y errores resumidos
+
+- En Render ya no se abre el 1883 (escuchar en loopback no bastó: el error seguía). `MQTT_BROKER_HOST` lo abre.
+- `connectionError`/`clientError` muestran vía (tcp/ws) y origen; los repetidos se resumen una vez por minuto.
+
 ## 2026-12-05 — Broker MQTT: TCP solo interno en Render
 
 - `iot/mqtt_broker.js`: con la variable `RENDER` el puerto 1883 escucha en `127.0.0.1`. El sondeo de puertos de Render le mandaba HTTP cada segundo y llenaba el log de `connectionError … puback`.
