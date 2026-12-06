@@ -17,6 +17,7 @@ Esquema de referencia en `assets/db/tables.sql` (no se aplica solo). Índices en
 | `mes_items` | → company | Artículos |
 | `mes_shifts`, `mes_resources` | → organization | Turnos, recursos |
 | `mes_machines` | → organization | Máquinas (`token` = credencial del dispositivo, `work_center_*`; `icon`, `image` data URL reducida, `latitude`, `longitude` desde 2026-12-04) |
+| `mes_users.must_reset` | — | `BOOLEAN NOT NULL DEFAULT false` (2026-12-05): el usuario debe crear su contraseña con el enlace que le llega al intentar entrar; se apaga al guardarla |
 | `mes_sensors` | → machine | Sensores (`var` = nombre de variable en la ingesta, `icon`, `formula` + `formula_enabled`: valor calculado al recibir, ver `lib/formula.js`; `color` = color propio del sensor, NULL = tema) |
 | `mes_sensor_data` | → sensor | **Serie de tiempo** (`value NUMERIC`, `date_time TIMESTAMPTZ`, `comment`) |
 

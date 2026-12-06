@@ -5,7 +5,7 @@ const tokenService = require('../../middleware/tokenService');
 const pool = require('../../database/pool');
 const { hashPassword } = require('../../lib/passwords');
 const crypto = require('crypto');
-const { sendInvite } = require('./password_reset');
+const { sendInvite, sendResetLink, defaultPassword, defaultPasswordWire } = require('./password_reset');
 const { smtpConfigured } = require('../email/mailer');
 const { companyOf, isSetupMode } = require('../../middleware/roles');
 const { forgetAccess, requirePermission, hasPermission, loadAccess } = require('../../middleware/permissions');
@@ -96,7 +96,7 @@ router.get('/users', authenticateToken, requirePermission('users', 'view'), asyn
         // password: '' → el frontend anterior (que la decodificaba para editar) sigue abriendo el formulario
         const query = `
             SELECT
-                u.user_id, u.name, u.email, u.role, u.type, u.level, u.rfid, '' AS password, u.enabled_flag,
+                u.user_id, u.name, u.email, u.role, u.type, u.level, u.rfid, '' AS password, u.enabled_flag, u.must_reset,
                 u.role_id, (SELECT r.name FROM mes_roles r WHERE r.role_id = u.role_id) AS role_name, u.dashboards,
                 u.permissions AS custom_permissions,
                 json_agg(DISTINCT jsonb_build_object('org_id', o.organization_id, 'org_name', o.name, 'org_code', o.code)) AS organizations
@@ -112,6 +112,8 @@ router.get('/users', authenticateToken, requirePermission('users', 'view'), asyn
             errorsExistFlag: false,
             message: 'OK',
             totalResults: result.rows.length,
+            // La contraseña inicial solo la ve un Super Administrador
+            ...(req.user.role === 'SuperAdmin' ? { defaultPassword: defaultPassword() } : {}),
             items: result.rows
         });
 
@@ -133,9 +135,9 @@ router.post('/users', authenticateToken, async (req, res) => {
         if (role === 'SuperAdmin' && req.user.role !== 'SuperAdmin') return deny(res, 403, 'Solo un Super Administrador asigna ese rol');
         if (!String(name || '').trim()) return deny(res, 400, 'Falta el nombre');
         if (!EMAIL.test(String(email || '').trim())) return deny(res, 400, 'Correo no válido');
-        // Sin contraseña: se le manda un enlace para que la cree (necesita correo configurado)
-        const invite = !password;
-        if (invite && (setup || !smtpConfigured())) return deny(res, 400, setup ? 'Falta la contraseña' : 'Falta la contraseña (el correo de invitaciones no está configurado)');
+        // 2026-12-05: el usuario nace con la contraseña inicial y `must_reset`: al entrar por primera vez se le manda
+        // el enlace para crear la suya (no se envía correo al crearlo). Solo el alta inicial (setup) trae contraseña.
+        if (setup && !password) return deny(res, 400, 'Falta la contraseña');
 
         const dup = await client.query('SELECT 1 FROM mes_users WHERE LOWER(email) = LOWER($1)', [String(email).trim()]);
         if (dup.rowCount) return deny(res, 409, 'Ya existe un usuario con ese correo');
@@ -152,10 +154,10 @@ router.post('/users', authenticateToken, async (req, res) => {
         await client.query('BEGIN');
         // 1. Insertar usuario (con hash de la contraseña)
         const insertUserResult = await client.query(
-            `INSERT INTO mes_users (role, name, type, password, email, enabled_flag)
-       VALUES ($1, $2, $3, $4, $5, $6)
+            `INSERT INTO mes_users (role, name, type, password, email, enabled_flag, must_reset)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING user_id`,
-            [role, String(name).trim(), type || 'USER', hashPassword(invite ? crypto.randomBytes(32).toString('hex') : password), String(email).trim(), enabled_flag === 'N' ? 'N' : 'Y']
+            [role, String(name).trim(), type || 'USER', hashPassword(setup ? password : defaultPasswordWire()), String(email).trim(), enabled_flag === 'N' ? 'N' : 'Y', !setup]
         );
         const user_id = insertUserResult.rows[0].user_id;
         if ('role_id' in extra || 'dashboards' in extra || 'permissions' in extra) {
@@ -170,14 +172,7 @@ router.post('/users', authenticateToken, async (req, res) => {
             );
         }
         await client.query('COMMIT');
-        let invited = null;
-        if (invite) invited = await sendInvite({ user_id, name: String(name).trim(), email: String(email).trim() }, req);
-        res.status(201).json({
-            errorsExistFlag: false,
-            message: invite ? (invited.ok ? 'Invitación enviada' : 'Usuario creado, pero la invitación no salió') : 'OK',
-            user_id,
-            invited: invite ? !!invited.ok : undefined
-        });
+        res.status(201).json({ errorsExistFlag: false, message: 'OK', user_id, must_reset: !setup });
 
     } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
@@ -186,6 +181,29 @@ router.post('/users', authenticateToken, async (req, res) => {
         res.status(500).json({ error: 'Error al crear usuario' });
     } finally {
         client.release();
+    }
+});
+
+// «Restablecer contraseña» (2026-12-05): le manda el enlace a su correo y lo obliga a usarlo para volver a entrar.
+// Nadie le pone la contraseña: la elige él.
+router.post('/users/:user_id/reset-password', authenticateToken, requirePermission('users', 'edit'), async (req, res) => {
+    try {
+        const id = parseInt(req.params.user_id, 10);
+        const target = await targetInCompany(pool, id, await companyOf(req.user.user_id));
+        if (!target) return deny(res, 404, 'Usuario no encontrado');
+        if (id !== Number(req.user.user_id) && !(await canManage(req, target))) return deny(res, 403, 'Ese usuario tiene más permisos que tú');
+        if (!smtpConfigured()) return deny(res, 400, 'El correo no está configurado');
+        const u = (await pool.query('SELECT user_id, name, email FROM mes_users WHERE user_id = $1', [id])).rows[0];
+        const r = await sendResetLink(u, req);
+        if (!r.ok) return deny(res, 502, 'No se pudo enviar el correo');
+        if (id !== Number(req.user.user_id)) {
+            await pool.query('UPDATE mes_users SET must_reset = true WHERE user_id = $1', [id]);
+            tokenService.revokeAllUserTokens(id);
+        }
+        res.json({ errorsExistFlag: false, message: 'Enlace enviado' });
+    } catch (error) {
+        console.error('Error al restablecer:', error.message);
+        res.status(500).json({ errorsExistFlag: true, message: 'Error al enviar' });
     }
 });
 
@@ -264,7 +282,8 @@ router.put('/users/:user_id', authenticateToken, requirePermission('users', 'edi
         if (isSelf && 'permissions' in extra) delete extra.permissions; // ni tus permisos
 
         // Contraseña: vacía o la misma guardada → se conserva; otra → hash nuevo
-        const keep = !password || password === target.password;
+        // 2026-12-05: a otro usuario no se le pone contraseña (se le manda el enlace con «Restablecer contraseña»).
+        const keep = !isSelf || !password || password === target.password;
         const newPassword = keep ? target.password : hashPassword(password);
 
         await client.query('BEGIN');

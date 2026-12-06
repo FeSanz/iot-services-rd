@@ -30,6 +30,7 @@ app.use('/api', require('./services/iot/auth'));
 app.use('/api', require('./services/iot/users'));
 app.use('/api', require('./services/iot/org_admin')); // /admin/company | /admin/organizations (SuperAdmin)
 app.use('/api', require('./services/iot/kpis')); // /kpis/summary (disponibilidad, MTBF, MTTR, MTTA por organización)
+app.use('/api', require('./services/iot/usage')); // /admin/usage (consumo de datos, solo SuperAdmin)
 app.use('/api', require('./services/iot/password_reset')); // /auth/forgot-password, /auth/reset-password
 app.use('/api', require('./services/iot/email_templates')); // redacción de correos por compañía
 

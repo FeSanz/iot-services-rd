@@ -43,6 +43,9 @@ function generateToken(user) {
     );
 }
 
+/** Último correo de restablecer enviado desde el login, por usuario. */
+const resetMailAt = new Map();
+
 router.post('/login', async (req, res) => {
     const { email, password } = req.body;
 
@@ -58,7 +61,7 @@ router.post('/login', async (req, res) => {
 
     try {
         const userResult = await pool.query(`
-            SELECT user_id, role, password, name, type, level, enabled_flag
+            SELECT user_id, role, password, name, type, level, enabled_flag, email, must_reset
             FROM mes_users
             WHERE email = $1
         `, [email]);
@@ -85,6 +88,25 @@ router.post('/login', async (req, res) => {
 
         if (user.enabled_flag !== 'Y') {
             return res.status(403).json({ errorsExistFlag: true, message: 'Cuenta desactivada' });
+        }
+
+        // Contraseña inicial o restablecimiento pedido (2026-12-05): no se entra; se manda el enlace a su correo.
+        if (user.must_reset) {
+            const { sendResetLink } = require('./password_reset');
+            const last = resetMailAt.get(user.user_id) || 0;
+            let sent = true;
+            if (Date.now() - last > 2 * 60 * 1000) {   // no más de un correo cada 2 min
+                resetMailAt.set(user.user_id, Date.now());
+                const r = await sendResetLink({ user_id: user.user_id, name: user.name, email: user.email }, req);
+                sent = !!(r && r.ok);
+                if (!sent) resetMailAt.delete(user.user_id);
+            }
+            const [u, d] = String(user.email).split('@');
+            const masked = u.slice(0, 2) + '***@' + (d || '');
+            return res.status(403).json({
+                errorsExistFlag: true, code: 'PASSWORD_RESET_REQUIRED', mailSent: sent, email: masked,
+                message: sent ? `Debes restablecer tu contraseña. Enviamos un enlace a ${masked}` : 'Debes restablecer tu contraseña, pero el correo no salió. Avisa a tu administrador',
+            });
         }
 
         const company = await pool.query(`

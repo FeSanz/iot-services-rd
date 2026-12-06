@@ -58,6 +58,24 @@ async function sendInvite(user, req) {
     }
 }
 
+/** Enlace de restablecer (60 min) al correo del usuario. → { ok, reason } */
+async function sendResetLink(user, req) {
+    try {
+        const link = await createLink(user.user_id, 'reset', req);
+        if (!link) return { ok: false, reason: 'falta APP_URL' };
+        const company = await companyOfUser(user.user_id);
+        return await sendTemplate({ key: 'password_reset', companyId: company.company_id, to: user.email, vars: { name: user.name, link, minutes: RESET_MIN } });
+    } catch (e) {
+        console.warn('[restablecer] no salió:', e.code || e.message);
+        return { ok: false, reason: e.code || e.message };
+    }
+}
+
+// Contraseña inicial de los usuarios nuevos (2026-12-05): sirve solo para pedir el enlace, nunca para entrar.
+const defaultPassword = () => process.env.DEFAULT_USER_PASSWORD || 'space123';
+/** Como llega del frontend: base64 de la contraseña. */
+const defaultPasswordWire = () => Buffer.from(defaultPassword(), 'utf8').toString('base64');
+
 // Pedir el enlace. Siempre responde igual (no revela si el correo existe).
 router.post('/auth/forgot-password', async (req, res) => {
     const email = String((req.body && req.body.email) || '').trim().toLowerCase();
@@ -107,6 +125,7 @@ router.post('/auth/reset-password', async (req, res) => {
     try { plain = Buffer.from(String(password || ''), 'base64').toString('utf8'); } catch { plain = ''; }
     if (plain.length < MIN_LENGTH) return res.status(400).json({ errorsExistFlag: true, message: `Mínimo ${MIN_LENGTH} caracteres` });
     if (String(password).length > 400) return res.status(400).json({ errorsExistFlag: true, message: 'Contraseña demasiado larga' });
+    if (plain === defaultPassword()) return res.status(400).json({ errorsExistFlag: true, message: 'Elige una contraseña distinta a la inicial' });
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
@@ -114,7 +133,7 @@ router.post('/auth/reset-password', async (req, res) => {
             UPDATE mes_password_resets SET used_at = now()
             WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING user_id`, [sha(token)]);
         if (!used.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ errorsExistFlag: true, message: 'El enlace venció o ya se usó' }); }
-        const up = await client.query(`UPDATE mes_users SET password = $1 WHERE user_id = $2 AND enabled_flag = 'Y'`, [hashPassword(password), used.rows[0].user_id]);
+        const up = await client.query(`UPDATE mes_users SET password = $1, must_reset = false WHERE user_id = $2 AND enabled_flag = 'Y'`, [hashPassword(password), used.rows[0].user_id]);
         if (!up.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ errorsExistFlag: true, message: 'Cuenta no disponible' }); }
         await client.query('COMMIT');
         res.json({ errorsExistFlag: false, message: 'Contraseña guardada' });
@@ -130,3 +149,6 @@ router.post('/auth/reset-password', async (req, res) => {
 module.exports = router;
 module.exports.sendInvite = sendInvite;
 module.exports.createLink = createLink;
+module.exports.sendResetLink = sendResetLink;
+module.exports.defaultPassword = defaultPassword;
+module.exports.defaultPasswordWire = defaultPasswordWire;

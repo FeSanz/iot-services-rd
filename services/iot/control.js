@@ -23,7 +23,7 @@ const { can } = require('./permissions');
 const { getBroker } = require('./mqtt_broker');
 const { publishMessage, getMQTTStatus } = require('../mqtt/mqtt_client');
 
-const CONTROL_TYPES = ['switch', 'button', 'slider'];
+const CONTROL_TYPES = ['switch', 'button', 'slider', 'input'];
 const ADMIN_ROLES = ['Admin', 'SuperAdmin'];
 const OPERATOR_ROLES = ['Viewer', 'Andon'];
 const MIN_INTERVAL_MS = 700;
@@ -47,6 +47,14 @@ function allowedValue(type, p, value) {
             const k = (v - min) / step;
             if (Math.abs(k - Math.round(k)) > 1e-6) return false;
         }
+        return true;
+    }
+    // Entrada de valor (2026-12-05): cualquier número dentro de los límites que tenga el widget (si los tiene)
+    if (type === 'input') {
+        const has = (x) => x !== '' && x !== null && x !== undefined && Number.isFinite(Number(x));
+        if (Math.abs(v) > 1e12) return false;
+        if (has(p.min) && v < Number(p.min)) return false;
+        if (has(p.max) && v > Number(p.max)) return false;
         return true;
     }
     return false;
