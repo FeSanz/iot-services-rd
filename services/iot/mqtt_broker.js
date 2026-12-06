@@ -20,9 +20,33 @@ const { sensorDataHandler, sensorsDataHandler } = require('../handlers/sensor_da
 // Usamos una variable separada para el puerto de este broker local.
 const PORT = parseInt(process.env.MQTT_BROKER_PORT) || 1883;
 // En Render el 1883 no sale a internet y su sondeo de puertos (HTTP) llenaba el log de
-// connectionError. Ahí el TCP escucha solo en loopback; los equipos entran por /mqtt.
-// MQTT_BROKER_HOST lo fuerza (p. ej. 0.0.0.0).
-const HOST = process.env.MQTT_BROKER_HOST || (process.env.RENDER ? '127.0.0.1' : undefined);
+// connectionError. Ahí NO se abre el puerto TCP: los equipos entran por /mqtt (WebSocket).
+// MQTT_BROKER_HOST lo vuelve a abrir en esa interfaz (p. ej. 0.0.0.0).
+const HOST = process.env.MQTT_BROKER_HOST || undefined;
+const TCP_ENABLED = !!process.env.MQTT_BROKER_HOST || !process.env.RENDER;
+
+// Errores de conexión repetidos (sondeos, clientes que no hablan MQTT): se registra el primero
+// con su origen y después un resumen por minuto, para no tapar el resto del log.
+const connErrors = new Map();
+function logConnError(kind, client, err) {
+    const conn = client && client.conn;
+    const req = client && client.req;
+    const via = req && req.url ? 'ws' : 'tcp';
+    const from = (req && (req.headers?.['x-forwarded-for'] || req.socket?.remoteAddress)) || conn?.remoteAddress || '?';
+    const key = `${kind}|${via}|${err.message}`;
+    const now = Date.now();
+    const e = connErrors.get(key);
+    if (!e) {
+        connErrors.set(key, { n: 0, at: now });
+        console.error(`[MQTT-BROKER] ${kind} cliente=${client?.id || 'desconocido'} via=${via} origen=${from}:`, err.message);
+        return;
+    }
+    e.n++;
+    if (now - e.at >= 60000) {
+        console.error(`[MQTT-BROKER] ${kind} via=${via} repetido ${e.n} veces en el ultimo minuto (ultimo origen=${from}):`, err.message);
+        e.n = 0; e.at = now;
+    }
+}
 
 // ================================================================
 // AUTENTICACIÓN DE DISPOSITIVO
@@ -167,11 +191,11 @@ async function buildAedes() {
     };
 
     aedes.on('clientError', (client, err) => {
-        console.error(`[MQTT-BROKER] clientError cliente=${client?.id || 'desconocido'}:`, err.message);
+        logConnError('clientError', client, err);
     });
 
     aedes.on('connectionError', (client, err) => {
-        console.error(`[MQTT-BROKER] connectionError cliente=${client?.id || 'desconocido'}:`, err.message);
+        logConnError('connectionError', client, err);
     });
 
     return aedes;
@@ -219,6 +243,10 @@ function handleWsUpgrade(req, socket, head) {
 async function startMqttBroker() {
     const aedes = await buildAedes();
     brokerInstance = aedes;
+    if (!TCP_ENABLED) {
+        console.log(`[MQTT-BROKER] Broker Aedes sin puerto TCP (Render)${WS_ENABLED ? '; atiende en /mqtt (WebSocket)' : ''}`);
+        return { aedes, server: null };
+    }
     const server = net.createServer(aedes.handle);
 
     server.listen(PORT, HOST, () => {
