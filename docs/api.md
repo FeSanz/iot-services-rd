@@ -58,6 +58,20 @@ Las listas de tableros (`byOrganizations`, `company/:id`) solo traen los del alc
 
 Otros roles → 403. La compañía del usuario = la de sus organizaciones (la menor si hay varias).
 
+### Consumo de datos — `usage.js` (SuperAdmin, 2026-12-05)
+
+`GET /admin/usage[?refresh=1]` → solo lectura. Estima el peso de lo guardado en la compañía del usuario.
+
+| Campo | Contenido |
+|---|---|
+| `database` | `bytes` (toda la BD), `readings_bytes` (tabla de lecturas con índices), `readings_rows` (aprox.), `row_bytes` (peso por lectura = tabla ÷ filas), `tables[]` (las 8 más pesadas) |
+| `total` | `readings`, `readings_24h`, `readings_30d`, `bytes`, `bytes_per_day`, `sensors`, `devices`, `organizations`, `dashboards`, `users` |
+| `organizations[]`, `devices[]`, `sensors[]` | `readings`, `readings_24h`, `readings_30d`, `bytes` (= lecturas × `row_bytes`), `last` (+ `first` por sensor) |
+| `dashboards[]` | `widgets`, `bytes` (configuración guardada), `created_by` |
+| `users[]` | `dashboards` y `widgets` creados, `bytes` de esos widgets, `commands` enviados |
+
+`cached: true` = respuesta guardada (30 min por compañía; `computed_at` dice de cuándo). La primera vez tarda ~15–20 s. No hay registro de tráfico por usuario: eso no se mide.
+
 ## Máquinas y sensores — `machines.js`, `sensors.js`
 | Método | Ruta |
 |---|---|
@@ -266,6 +280,8 @@ GET/POST `/events/rules`, GET/PUT/DELETE `/events/rules/:event_id`, PATCH `.../s
 Ejemplo (mqtt.js): `mqtt.connect('wss://iot-services-rd-ww45.onrender.com/mqtt', { username: TOKEN })`. En ESP32: cliente MQTT de ESP-IDF con `uri = "wss://…/mqtt"` (PubSubClient no soporta WebSocket).
 
 ## Control de equipos (`control.js`) — widgets Interruptor, Botón y Deslizador
+
+> 2026-12-05: tipo `input` («Entrada de valor»): cualquier número finito (|v| ≤ 1e12), dentro de `min`/`max` si el widget los tiene. Programas de prueba para ESP32 en `examples/esp32/`.
 | Método | Ruta | Uso |
 |---|---|---|
 | POST | `/control/command` | `{ widget_id, value }` → `{ command_id, value, topic, local, external }` (`local`/`external` = se publicó en ese broker) |

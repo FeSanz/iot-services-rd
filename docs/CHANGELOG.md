@@ -8,6 +8,13 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-05 — Consumo de datos, control «Entrada de valor» y simuladores ESP32
+
+- `GET /admin/usage` (`services/iot/usage.js`, solo SuperAdmin, solo lectura): peso estimado de lo guardado por planta, dispositivo, sensor, tablero y usuario. El conteo por sensor tarda ~15–20 s; se guarda 30 min en memoria por compañía (`?refresh=1` recalcula, máx. una vez por minuto).
+- `control.js`: tipo de widget `input` — acepta cualquier número finito (|v| ≤ 1e12) dentro de `min`/`max` si el widget los define.
+- `examples/esp32/`: `simulador_http` y `simulador_mqtt` (datos simulados y contadores de tráfico) + README. Sin tokens reales.
+- Sin cambios de esquema.
+
 ## 2026-12-05 — Contraseña inicial y cambio obligatorio por correo
 - **SQL: YA APLICADO en Render**: `mes_users.must_reset` (ver bitácora). Los 17 usuarios existentes (todos menos el 1) quedaron marcados.
 - Alta de usuario: nace con la contraseña inicial (`DEFAULT_USER_PASSWORD`, omisión `space123`) y `must_reset`; ya no se manda invitación al crearlo.

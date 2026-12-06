@@ -471,5 +471,13 @@ Quitar la restricción no borra datos (la tabla tenía 1 fila). Al probar se cre
 - **DATOS (pedido por el usuario)**: `UPDATE mes_users SET must_reset = true WHERE user_id <> 1 AND must_reset = false;` → 17 usuarios marcados; el usuario 1 queda fuera. Tiene efecto cuando se despliegue el backend de este día. Para revertir: `UPDATE mes_users SET must_reset = false;`
 - **DATOS (prueba, ya limpiados)**: se crearon y borraron dos usuarios de prueba (`prueba.*@example.invalid`, ids 21 y 22) con sus enlaces; no queda ninguno.
 
+### LECTURA — consumo de datos (2026-12-05)
+
+- Catálogo: tamaños por tabla (`pg_class`, `pg_total_relation_size`), columnas de `mes_sensor_data`, `mes_sensors`, `mes_machines`, `mes_dashboards`, `mes_dashboards_group`, `mes_organizations`, `mes_users`, `mes_users_org`; índices de `mes_sensor_data` y su tamaño.
+- `EXPLAIN ANALYZE` del conteo por sensor (`GROUP BY sensor_id`): ~13 s con recorrido solo de índice (`idx_sensor_data_sensor_time`). Por eso `GET /admin/usage` guarda el resultado 30 min.
+- `SELECT created_by, count(*) FROM mes_dashboards GROUP BY 1` (es el `user_id` como texto).
+- Prueba de `GET /admin/usage` contra la BD: 1,21 GB en total; `mes_sensor_data` ≈ 3,28 M filas, 1,2 GB con índices (≈ 366 B por lectura; 507 MB de datos + 692 MB de índices).
+- Sin escrituras ni DDL.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
