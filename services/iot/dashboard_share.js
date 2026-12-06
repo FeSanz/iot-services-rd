@@ -1,10 +1,12 @@
 /**
- * Compartir un tablero por enlace, solo lectura (2026-12-05). Tabla mes_dashboard_shares (un enlace por tablero).
+ * Compartir un tablero por enlace, solo lectura (2026-12-05). Tabla mes_dashboard_shares.
+ * Hasta 5 enlaces por tablero, cada uno con su nombre y sus permisos; se pueden pausar y eliminar.
  *
  * Administración (con sesión; ver: dashboards·view, cambiar: dashboards·edit, y el tablero en su alcance):
- *   GET    /api/dashboardsGroup/:id/share   → { share: { token, enabled, options } | null, defaults }
- *   PUT    /api/dashboardsGroup/:id/share   body: { enabled?, options?, regenerate? } → { share }
- *   DELETE /api/dashboardsGroup/:id/share   → borra el enlace (el anterior deja de servir)
+ *   GET    /api/dashboardsGroup/:id/shares           → { items: [{ token, name, enabled, options, created_date }], max, defaults }
+ *   POST   /api/dashboardsGroup/:id/shares           body: { name?, options? } → { share } (409 si ya hay 5)
+ *   PUT    /api/dashboardsGroup/:id/shares/:token    body: { name?, enabled?, options? } → { share }
+ *   DELETE /api/dashboardsGroup/:id/shares/:token    → el enlace deja de servir
  *
  * Público (SIN sesión; la llave es el token uuid del enlace, que debe estar activo):
  *   GET  /api/public/dashboards/:token        → todo lo que la vista necesita en una respuesta:
@@ -53,8 +55,15 @@ function sensorIdsOf(parametersList) {
     return out;
 }
 
-const view = (row) => row ? { token: row.share_id, enabled: row.enabled, options: sanitizeOptions(row.options) } : null;
+const MAX_SHARES = 5;
+const cleanName = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+const view = (row) => ({ token: row.share_id, name: row.name || '', enabled: row.enabled, options: sanitizeOptions(row.options), created_date: row.created_date });
 const missing = (res) => res.status(409).json({ errorsExistFlag: true, message: 'Falta la tabla de enlaces compartidos en la BD' });
+const fail = (res, error, what) => {
+    if (error.code === UNDEFINED_TABLE || error.code === '42703') return missing(res);
+    console.error(`Error al ${what}:`, error.message);
+    res.status(500).json({ errorsExistFlag: true, message: `Error al ${what}` });
+};
 
 /** Tablero de una organización del usuario; responde el error y devuelve null si no. */
 async function ownGroup(req, res) {
@@ -70,51 +79,61 @@ async function ownGroup(req, res) {
     return { userId, groupId };
 }
 
-router.get('/dashboardsGroup/:id/share', authenticateToken, requirePermission('dashboards', 'view'), requireDashboardScope('id'), async (req, res) => {
+const canView = [authenticateToken, requirePermission('dashboards', 'view'), requireDashboardScope('id')];
+const canEdit = [authenticateToken, requirePermission('dashboards', 'edit'), requireDashboardScope('id')];
+
+router.get('/dashboardsGroup/:id/shares', ...canView, async (req, res) => {
     try {
         const g = await ownGroup(req, res); if (!g) return;
-        const r = await pool.query('SELECT * FROM mes_dashboard_shares WHERE dashboard_group_id = $1', [g.groupId]);
-        res.json({ errorsExistFlag: false, available: true, share: view(r.rows[0]), defaults: OPTION_DEFAULTS });
+        const r = await pool.query('SELECT * FROM mes_dashboard_shares WHERE dashboard_group_id = $1 ORDER BY created_date, share_id', [g.groupId]);
+        res.json({ errorsExistFlag: false, available: true, items: r.rows.map(view), max: MAX_SHARES, defaults: OPTION_DEFAULTS });
     } catch (error) {
-        if (error.code === UNDEFINED_TABLE) return res.json({ errorsExistFlag: false, available: false, share: null, defaults: OPTION_DEFAULTS });
-        console.error('Error al consultar el enlace del tablero:', error.message);
-        res.status(500).json({ errorsExistFlag: true, message: 'Error al consultar el enlace' });
+        if (error.code === UNDEFINED_TABLE) return res.json({ errorsExistFlag: false, available: false, items: [], max: MAX_SHARES, defaults: OPTION_DEFAULTS });
+        fail(res, error, 'consultar los enlaces');
     }
 });
 
-router.put('/dashboardsGroup/:id/share', authenticateToken, requirePermission('dashboards', 'edit'), requireDashboardScope('id'), async (req, res) => {
+router.post('/dashboardsGroup/:id/shares', ...canEdit, async (req, res) => {
     try {
         const g = await ownGroup(req, res); if (!g) return;
-        const enabled = req.body?.enabled !== false;
-        const options = sanitizeOptions(req.body?.options);
-        const regenerate = req.body?.regenerate === true;
+        // El tope se revisa en la misma sentencia que inserta: dos altas a la vez no lo rebasan por separado
         const r = await pool.query(
-            `INSERT INTO mes_dashboard_shares (dashboard_group_id, enabled, options, created_by)
-             VALUES ($1, $2, $3::jsonb, $4)
-             ON CONFLICT (dashboard_group_id) DO UPDATE
-                SET enabled = EXCLUDED.enabled, options = EXCLUDED.options, updated_date = now(),
-                    share_id = CASE WHEN $5 THEN gen_random_uuid() ELSE mes_dashboard_shares.share_id END
-             RETURNING *`, [g.groupId, enabled, JSON.stringify(options), g.userId, regenerate]);
+            `INSERT INTO mes_dashboard_shares (dashboard_group_id, name, enabled, options, created_by)
+             SELECT $1, $2, true, $3::jsonb, $4
+              WHERE (SELECT count(*) FROM mes_dashboard_shares WHERE dashboard_group_id = $1) < $5
+             RETURNING *`, [g.groupId, cleanName(req.body?.name), JSON.stringify(sanitizeOptions(req.body?.options)), g.userId, MAX_SHARES]);
+        if (!r.rows.length) return res.status(409).json({ errorsExistFlag: true, message: `Máximo ${MAX_SHARES} enlaces por tablero` });
+        res.json({ errorsExistFlag: false, message: 'OK', share: view(r.rows[0]) });
+    } catch (error) { fail(res, error, 'crear el enlace'); }
+});
+
+/** Cambia solo lo que venga en el body: name, enabled, options. */
+router.put('/dashboardsGroup/:id/shares/:token', ...canEdit, async (req, res) => {
+    try {
+        const g = await ownGroup(req, res); if (!g) return;
+        if (!UUID.test(req.params.token)) return gone(res);
+        const b = req.body || {};
+        const r = await pool.query(
+            `UPDATE mes_dashboard_shares
+                SET name = COALESCE($3, name), enabled = COALESCE($4, enabled), options = COALESCE($5::jsonb, options), updated_date = now()
+              WHERE share_id = $2 AND dashboard_group_id = $1 RETURNING *`,
+            [g.groupId, req.params.token, b.name === undefined ? null : cleanName(b.name), typeof b.enabled === 'boolean' ? b.enabled : null,
+                b.options === undefined ? null : JSON.stringify(sanitizeOptions(b.options))]);
+        if (!r.rows.length) return gone(res);
         forget(g.groupId);
         res.json({ errorsExistFlag: false, message: 'OK', share: view(r.rows[0]) });
-    } catch (error) {
-        if (error.code === UNDEFINED_TABLE) return missing(res);
-        console.error('Error al guardar el enlace del tablero:', error.message);
-        res.status(500).json({ errorsExistFlag: true, message: 'Error al guardar el enlace' });
-    }
+    } catch (error) { fail(res, error, 'guardar el enlace'); }
 });
 
-router.delete('/dashboardsGroup/:id/share', authenticateToken, requirePermission('dashboards', 'edit'), requireDashboardScope('id'), async (req, res) => {
+router.delete('/dashboardsGroup/:id/shares/:token', ...canEdit, async (req, res) => {
     try {
         const g = await ownGroup(req, res); if (!g) return;
-        await pool.query('DELETE FROM mes_dashboard_shares WHERE dashboard_group_id = $1', [g.groupId]);
+        if (!UUID.test(req.params.token)) return gone(res);
+        const r = await pool.query('DELETE FROM mes_dashboard_shares WHERE share_id = $2 AND dashboard_group_id = $1', [g.groupId, req.params.token]);
+        if (!r.rowCount) return gone(res);
         forget(g.groupId);
-        res.json({ errorsExistFlag: false, message: 'OK', share: null });
-    } catch (error) {
-        if (error.code === UNDEFINED_TABLE) return missing(res);
-        console.error('Error al quitar el enlace del tablero:', error.message);
-        res.status(500).json({ errorsExistFlag: true, message: 'Error al quitar el enlace' });
-    }
+        res.json({ errorsExistFlag: false, message: 'OK' });
+    } catch (error) { fail(res, error, 'eliminar el enlace'); }
 });
 
 // ------------------------------------------------------------------ público
@@ -135,7 +154,7 @@ async function shareByToken(token) {
     return share;
 }
 
-const gone = (res) => res.status(404).json({ errorsExistFlag: true, message: 'Enlace no disponible' });
+function gone(res) { return res.status(404).json({ errorsExistFlag: true, message: 'Enlace no disponible' }); }
 
 router.get('/public/dashboards/:token', async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -195,3 +214,4 @@ module.exports = router;
 module.exports.sanitizeOptions = sanitizeOptions;
 module.exports.sensorIdsOf = sensorIdsOf;
 module.exports.OPTION_DEFAULTS = OPTION_DEFAULTS;
+module.exports.MAX_SHARES = MAX_SHARES;

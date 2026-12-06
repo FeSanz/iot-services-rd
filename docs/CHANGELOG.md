@@ -8,6 +8,10 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-05 — Varios enlaces por tablero (hasta 5)
+- **SQL: YA APLICADO en Render**: `mes_dashboard_shares` gana `name`, pierde el único por tablero y tiene índice por tablero (ver bitácora).
+- `dashboard_share.js`: las rutas de administración pasan a `GET/POST /dashboardsGroup/:id/shares` y `PUT/DELETE /dashboardsGroup/:id/shares/:token` (reemplazan a `/share`, que duró un commit). Tope de 5 revisado en el mismo INSERT. Las rutas públicas no cambian.
+
 ## 2026-12-05 — Tableros compartidos por enlace (solo lectura)
 - **SQL: YA APLICADO en Render** (aditivo): tabla `mes_dashboard_shares` (ver `docs/bitacora-bd.md`).
 - `services/iot/dashboard_share.js`: `GET/PUT/DELETE /dashboardsGroup/:id/share` (con sesión) y, sin sesión, `GET /public/dashboards/:token` y `POST /public/dashboards/:token/data`. El token es un uuid; los datos públicos se limitan a los sensores que usan los widgets de ese tablero. Caché de 20 s por token.

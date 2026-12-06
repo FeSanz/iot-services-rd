@@ -436,8 +436,16 @@ CREATE TABLE IF NOT EXISTS mes_dashboard_shares (
 );
 ```
 
+### ESQUEMA (aplicado) — varios enlaces por tablero
+```sql
+ALTER TABLE mes_dashboard_shares ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT '';
+ALTER TABLE mes_dashboard_shares DROP CONSTRAINT IF EXISTS mes_dashboard_shares_dashboard_group_id_key; -- era «un enlace por tablero»
+CREATE INDEX IF NOT EXISTS idx_dashboard_shares_group ON mes_dashboard_shares (dashboard_group_id);
+```
+Quitar la restricción no borra datos (la tabla tenía 1 fila). Al probar se crearon y eliminaron enlaces de prueba en el tablero 30; queda solo el original.
+
 ### DATOS
-- Una fila en `mes_dashboard_shares` para el tablero **30** (Planta Demo), creada con `PUT /dashboardsGroup/30/share` al probar: activo, opciones por defecto más `png`. Se quita desde Configuración del tablero → Compartir, o con `DELETE /dashboardsGroup/30/share`.
+- Una fila en `mes_dashboard_shares` para el tablero **30** (Planta Demo), creada con `PUT /dashboardsGroup/30/share` al probar: activo, opciones por defecto más `png`. Se quita desde Configuración del tablero → Compartir.
 
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

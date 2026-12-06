@@ -143,15 +143,18 @@ Límites: 100 requests, 200 sensores por request. Todos los `latest` se resuelve
 
 ### Compartir un tablero por enlace — `dashboard_share.js` (2026-12-05)
 
+Hasta **5 enlaces por tablero**, cada uno con su nombre y sus permisos.
+
 | Método | Ruta | Sesión | Qué hace |
 |---|---|---|---|
-| GET | `/dashboardsGroup/:id/share` | sí (dashboards·view) | `{ share: { token, enabled, options } \| null, defaults }` |
-| PUT | `/dashboardsGroup/:id/share` | sí (dashboards·edit) | body `{ enabled?, options?, regenerate? }`; crea o actualiza. `regenerate` cambia el token |
-| DELETE | `/dashboardsGroup/:id/share` | sí (dashboards·edit) | borra el enlace |
+| GET | `/dashboardsGroup/:id/shares` | sí (dashboards·view) | `{ items: [{ token, name, enabled, options, created_date }], max, defaults }` |
+| POST | `/dashboardsGroup/:id/shares` | sí (dashboards·edit) | body `{ name?, options? }` → `{ share }`; 409 si ya hay 5 |
+| PUT | `/dashboardsGroup/:id/shares/:token` | sí (dashboards·edit) | body `{ name?, enabled?, options? }` (solo cambia lo que venga) |
+| DELETE | `/dashboardsGroup/:id/shares/:token` | sí (dashboards·edit) | elimina el enlace |
 | GET | `/public/dashboards/:token` | **no** | todo lo de la vista: `{ dashboardData, version, items, settings, orgSettings, sections, options }` |
 | POST | `/public/dashboards/:token/data` | **no** | como `POST /dashboards/data`, solo para los sensores que usan los widgets de ese tablero |
 
-- `token` = uuid de `mes_dashboard_shares.share_id`; inválido, pausado o inexistente → 404 «Enlace no disponible».
+- `token` = uuid de `mes_dashboard_shares.share_id`; inválido, pausado, eliminado o de otro tablero → 404 «Enlace no disponible».
 - `options` (booleanos): `live, fullscreen, theme, range, hideBar` (true por defecto) y `png, pdf, widget, tv` (false). Solo deciden qué botones ve quien abre el enlace: ninguna ruta pública escribe.
 - `dashboard_data.js` exporta `runBatch(requests, filterAccessible)`: lo usan la ruta con sesión (sensores de las organizaciones del usuario) y la pública (sensores del tablero).
 

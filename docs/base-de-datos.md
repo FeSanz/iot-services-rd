@@ -33,7 +33,7 @@ Esquema de referencia en `assets/db/tables.sql` (no se aplica solo). Índices en
 
 ### Tableros compartidos por enlace (2026-12-05)
 
-`mes_dashboard_shares`: `share_id uuid PK` (el token del enlace), `dashboard_group_id` (único; FK con borrado en cascada), `enabled`, `options jsonb`, `created_by`, `created_date`, `updated_date`. Un enlace por tablero.
+`mes_dashboard_shares`: `share_id uuid PK` (el token del enlace), `dashboard_group_id` (FK con borrado en cascada; índice `idx_dashboard_shares_group`), `name`, `enabled`, `options jsonb`, `created_by`, `created_date`, `updated_date`. Hasta 5 enlaces por tablero (lo limita la API).
 
 ## Índices relevantes
 
