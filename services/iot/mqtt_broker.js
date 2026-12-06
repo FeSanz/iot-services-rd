@@ -107,7 +107,9 @@ async function buildAedes() {
                 // sensores/batch/<device_id>
                 const result = await sensorsDataHandler({
                     token: client.deviceToken,
-                    items: payload.items
+                    items: payload.items,
+                    values: payload.values,   // lote compacto { var: valor }
+                    ts: payload.ts
                 });
 
                 if (!result.success) {
@@ -119,7 +121,8 @@ async function buildAedes() {
                     token: client.deviceToken,
                     sensor_var: parts[1],
                     value: payload.value,
-                    comment: payload.comment
+                    comment: payload.comment,
+                    ts: payload.ts
                 });
 
                 if (!result.success) {

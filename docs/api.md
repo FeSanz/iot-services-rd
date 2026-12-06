@@ -76,11 +76,78 @@ Otros roles → 403. La compañía del usuario = la de sus organizaciones (la me
 | GET 🔓 | `/sensorsLatest?sensorIDs=1,2` | Último valor de varios (`DISTINCT ON`) |
 | GET 🔓 | `/sensorsData?sensors=&start=&end=&limit=&period=&aggregation=` | Serie; con `period`+`aggregation` agrupa (`minute,5_minutes,15_minutes,30_minutes,hour,5_hours,day` × `avg,max,min,median,sum,count`). **Opcional `maxPoints` (10–5000)**: sin `period`, agrupa en buckets automáticos (1 s … 1 semana) para devolver ≤ maxPoints puntos por sensor; requiere `start`/`end`; `aggregation` opcional (default `avg`); la respuesta agrega `downsampling: {maxPoints, aggregation, bucketSeconds}` y cada punto trae `id: null`, `date_time_end` y `comment` "Lapso de…". Sin `maxPoints` la respuesta es idéntica a la histórica. **Una query por sensor.** |
 | GET 🔓 | `/sensorsDataHM?sensors=&start=&end=&aggregation=` | Agregado día × hora para heatmap |
-| POST | `/sensorData` `{token, sensor_var, value, comment}` · `/sensorsData` (lote) | Ingesta → `handlers/sensor_data_handler.js` |
+| POST | `/sensorData` (una lectura) · `/sensorsData` (lote) | Ingesta desde dispositivos → `handlers/sensor_data_handler.js`. Ver «Ingesta desde dispositivos» abajo |
 | DELETE | `/sensorData/:id` | |
 | GET | `/sensorsData/export?type=excel|pdf&sensor=&start=&end=&period=&aggregation=` | `exportEndpoints.js` |
 | GET 🔓 | `/sensorsData/stats?sensors=1,2&start=ISO&end=ISO` | `history_report.js`. Por sensor: `count,min,max,avg,stddev,first,last,first_time,last_time` + nombre, color, icono y dispositivo. Permiso `history:view`. Máx. 24 sensores |
 | GET 🔓 | `/sensorsData/exportMulti?sensors=&start=&end=[&period=&aggregation=][&tz=-360]` | Excel de varios sensores: «Resumen» + «Datos» (pivote por lapso con `period`; lecturas sin agrupar si no, tope 200 000). `tz` = minutos respecto a UTC para que las fechas salgan en hora local |
+
+### Ingesta desde dispositivos (2026-12-05)
+
+Sin sesión: la credencial es el **token del dispositivo** (`mes_machines.token`), en el cuerpo (`token`), en la cabecera `X-Device-Token` o en `Authorization: Bearer <token>`. Por MQTT es el usuario de la conexión.
+
+| Ruta | Cuerpo | Notas |
+|---|---|---|
+| `POST /sensorsData` (recomendada) | `{ "values": { "temp": 21.5, "presion": 3.2 }, "ts"? }` | Forma compacta: `variable: valor` |
+| `POST /sensorsData` | `{ "items": [{ "sensor_var", "value", "comment"?, "ts"? }], "ts"? }` | Forma larga; `ts` de la raíz aplica a las lecturas sin `ts` propio |
+| `POST /sensorData` | `{ "sensor_var", "value", "comment"?, "ts"? }` | Una lectura; la variable debe existir |
+
+- `value`: número, texto numérico (`"21.5"`) o booleano (`true` = 1). `comment` ≤ 500 caracteres.
+- `ts` (opcional): ISO 8601 o epoch en segundos/milisegundos; se acepta de 30 días atrás a 5 min adelante. Sin `ts` = hora del servidor. Las lecturas con más de 2 min de atraso se guardan pero **no** van al tiempo real ni al motor de reglas (son relleno de histórico).
+- Lote: 1 a 200 lecturas; cada una se guarda por separado (una mala no tumba a las demás). Una variable nueva **crea el sensor** (solo en lote; nombre `[A-Za-z0-9_.-]`).
+- La fórmula del sensor (`formula` + `formula_enabled`) se aplica igual que antes.
+
+**Respuesta (misma plantilla en las dos rutas):**
+```json
+{
+  "errorsExistFlag": false,
+  "message": "OK con 1 rechazada(s)",
+  "accepted": 2,
+  "rejected": 1,
+  "server_time": "2026-12-05T18:00:00.000Z",
+  "items": [
+    { "sensor_var": "temp", "status": "OK", "code": "ok", "value": 21.5, "time": "2026-12-05T18:00:00.000Z" },
+    { "sensor_var": "nivel", "status": "Sensor creado automáticamente", "code": "created", "value": 3, "time": "…" },
+    { "sensor_var": "presion", "status": "Error", "code": "invalid_value", "message": "value debe ser un número" }
+  ]
+}
+```
+`items[].code`: `ok` · `created` · `invalid_var` · `invalid_value` · `invalid_ts` · `sensor_not_found` · `error`. `status` se conserva por compatibilidad con firmware anterior (`"OK"` sigue significando guardado). `server_time` sirve para poner en hora al equipo.
+
+| HTTP | Cuándo |
+|---|---|
+| 201 | `/sensorData`: guardada |
+| 200 | `/sensorsData`: al menos una guardada (revisar `rejected`) |
+| 400 | Cuerpo mal formado, sin lecturas, más de 200, o (una lectura) valor/fecha no válidos |
+| 404 | Token no existe, o (una lectura) la variable no existe |
+| 422 | Lote sin ninguna lectura válida |
+| 500 | Error del servidor: reintentar con espera |
+
+**Ejemplo por defecto — ESP32 (Arduino):**
+```cpp
+#include <WiFi.h>
+#include <HTTPClient.h>
+
+const char* URL   = "https://iot-services-rd-ww45.onrender.com/api/sensorsData";
+const char* TOKEN = "<TOKEN_DEL_DISPOSITIVO>";
+
+// Manda las lecturas en un solo envío. true = guardadas.
+bool enviar(float temp, float presion) {
+  if (WiFi.status() != WL_CONNECTED) return false;
+  HTTPClient http;
+  http.begin(URL);
+  http.setTimeout(8000);
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("X-Device-Token", TOKEN);
+  String body = String("{\"values\":{\"temp\":") + temp + ",\"presion\":" + presion + "}}";
+  int code = http.POST(body);   // 200 = guardado · 422 = nada válido · 404 = token
+  http.end();
+  return code == 200;
+}
+```
+cURL equivalente: `curl -X POST …/api/sensorsData -H "Content-Type: application/json" -H "X-Device-Token: <TOKEN>" -d '{"values":{"temp":21.5,"presion":3.2}}'`.
+
+Compatibilidad: los cuerpos anteriores (`{token, sensor_var, value, comment}` y `{token, items:[…]}`) siguen igual; la respuesta solo **agrega** campos.
 
 ## Dashboards — `dashboards.js`, `dashboardGroups.js`, `dashboard_data.js`
 Ver tabla en `mes/docs/dashboards-actual.md`. `mes_dashboards` = widget, `mes_dashboards_group` = dashboard. Las respuestas con `existError` ahora también traen `errorsExistFlag` (mismo valor).
@@ -143,15 +210,18 @@ Límites: 100 requests, 200 sensores por request. Todos los `latest` se resuelve
 
 ### Compartir un tablero por enlace — `dashboard_share.js` (2026-12-05)
 
+Hasta **5 enlaces por tablero**, cada uno con su nombre y sus permisos.
+
 | Método | Ruta | Sesión | Qué hace |
 |---|---|---|---|
-| GET | `/dashboardsGroup/:id/share` | sí (dashboards·view) | `{ share: { token, enabled, options } \| null, defaults }` |
-| PUT | `/dashboardsGroup/:id/share` | sí (dashboards·edit) | body `{ enabled?, options?, regenerate? }`; crea o actualiza. `regenerate` cambia el token |
-| DELETE | `/dashboardsGroup/:id/share` | sí (dashboards·edit) | borra el enlace |
+| GET | `/dashboardsGroup/:id/shares` | sí (dashboards·view) | `{ items: [{ token, name, enabled, options, created_date }], max, defaults }` |
+| POST | `/dashboardsGroup/:id/shares` | sí (dashboards·edit) | body `{ name?, options? }` → `{ share }`; 409 si ya hay 5 |
+| PUT | `/dashboardsGroup/:id/shares/:token` | sí (dashboards·edit) | body `{ name?, enabled?, options? }` (solo cambia lo que venga) |
+| DELETE | `/dashboardsGroup/:id/shares/:token` | sí (dashboards·edit) | elimina el enlace |
 | GET | `/public/dashboards/:token` | **no** | todo lo de la vista: `{ dashboardData, version, items, settings, orgSettings, sections, options }` |
 | POST | `/public/dashboards/:token/data` | **no** | como `POST /dashboards/data`, solo para los sensores que usan los widgets de ese tablero |
 
-- `token` = uuid de `mes_dashboard_shares.share_id`; inválido, pausado o inexistente → 404 «Enlace no disponible».
+- `token` = uuid de `mes_dashboard_shares.share_id`; inválido, pausado, eliminado o de otro tablero → 404 «Enlace no disponible».
 - `options` (booleanos): `live, fullscreen, theme, range, hideBar` (true por defecto) y `png, pdf, widget, tv` (false). Solo deciden qué botones ve quien abre el enlace: ninguna ruta pública escribe.
 - `dashboard_data.js` exporta `runBatch(requests, filterAccessible)`: lo usan la ruta con sesión (sensores de las organizaciones del usuario) y la pública (sensores del tablero).
 
@@ -188,8 +258,8 @@ GET/POST `/events/rules`, GET/PUT/DELETE `/events/rules/:event_id`, PATCH `.../s
 | Qué | Cómo |
 |---|---|
 | Conectar | usuario = token de la máquina (`mes_machines.token`; si el firmware solo manda contraseña, va ahí). Token inválido → CONNACK 4 |
-| Enviar un dato | publicar en `sensores/<var>/data` → `{"value": 12.3, "comment": "opcional"}` (`var` = `mes_sensors.var` de un sensor de esa máquina) |
-| Enviar varios | publicar en `sensores/batch/<cualquier id>` → `{"items": [{"sensor_var": "temp", "value": 21.5}, …]}` (mismo cuerpo que `POST /sensorsData`) |
+| Enviar un dato | publicar en `sensores/<var>/data` → `{"value": 12.3, "comment": "opcional", "ts": "opcional"}` (`var` = `mes_sensors.var` de un sensor de esa máquina) |
+| Enviar varios | publicar en `sensores/batch/<cualquier id>` → `{"values": {"temp": 21.5, "presion": 3.2}}` o `{"items": […]}`, con `ts` opcional (mismo cuerpo que `POST /sensorsData`, sin `token`) |
 | Recibir comandos | suscribirse a `comandos/<machine_id>/#` (solo los de su máquina; otra máquina = suscripción negada) → `{"value", "command_id", "sensor_id", "ts"}` |
 | Confirmar un comando | por ahora, publicar el nuevo estado como dato del sensor (`sensores/<var>/data`) |
 

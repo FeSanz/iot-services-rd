@@ -19,6 +19,10 @@ Esquema de referencia en `assets/db/tables.sql` (no se aplica solo). Índices en
 | `mes_machines` | → organization | Máquinas (`token` = credencial del dispositivo, `work_center_*`; `icon`, `image` data URL reducida, `latitude`, `longitude` desde 2026-12-04) |
 | `mes_sensors` | → machine | Sensores (`var` = nombre de variable en la ingesta, `icon`, `formula` + `formula_enabled`: valor calculado al recibir, ver `lib/formula.js`; `color` = color propio del sensor, NULL = tema) |
 | `mes_sensor_data` | → sensor | **Serie de tiempo** (`value NUMERIC`, `date_time TIMESTAMPTZ`, `comment`) |
+
+**Ingesta (2026-12-05).** Únicos nuevos: `uq_machines_token` (`mes_machines.token`, parcial: no nulo ni vacío) y `uq_sensors_machine_var` (`mes_sensors (machine_id, var)`), que es además el índice con el que la ingesta resuelve token → máquina y variable → sensor, y lo que hace segura la creación automática de sensores (`ON CONFLICT DO NOTHING`).
+
+`mes_sensor_data` (≈3.28 M filas, 483 MB de tabla) carga **cuatro índices sobre `sensor_id`** además de la PK (186 MB): `idx_sensor_data_sensor_datetime (sensor_id, date_time DESC)` 219 MB, `idx_sensor_data_historical (sensor_id, date_time)` 100 MB, `idx_sensor_data_sensor_time (sensor_id, date_time)` 99 MB (idéntico al anterior) e `idx_sensor_data_sensor (sensor_id)` 55 MB (prefijo de los otros). **Pendiente de decidir (no aditivo, no se tocó):** bastaría uno `(sensor_id, date_time)`; quitar los otros tres libera ≈370 MB y abarata cada inserción.
 | `mes_alerts` | → machine, failure | Alertas andon (status, tiempos de respuesta/reparación) |
 | `mes_work_orders` | → org, machine, item | OTs |
 | `mes_work_execution`, `mes_work_dispatch` | → work_order | Avance y despacho |
@@ -33,7 +37,7 @@ Esquema de referencia en `assets/db/tables.sql` (no se aplica solo). Índices en
 
 ### Tableros compartidos por enlace (2026-12-05)
 
-`mes_dashboard_shares`: `share_id uuid PK` (el token del enlace), `dashboard_group_id` (único; FK con borrado en cascada), `enabled`, `options jsonb`, `created_by`, `created_date`, `updated_date`. Un enlace por tablero.
+`mes_dashboard_shares`: `share_id uuid PK` (el token del enlace), `dashboard_group_id` (FK con borrado en cascada; índice `idx_dashboard_shares_group`), `name`, `enabled`, `options jsonb`, `created_by`, `created_date`, `updated_date`. Hasta 5 enlaces por tablero (lo limita la API).
 
 ## Índices relevantes
 
