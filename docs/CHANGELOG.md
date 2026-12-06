@@ -8,6 +8,11 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-05 — Tableros compartidos por enlace (solo lectura)
+- **SQL: YA APLICADO en Render** (aditivo): tabla `mes_dashboard_shares` (ver `docs/bitacora-bd.md`).
+- `services/iot/dashboard_share.js`: `GET/PUT/DELETE /dashboardsGroup/:id/share` (con sesión) y, sin sesión, `GET /public/dashboards/:token` y `POST /public/dashboards/:token/data`. El token es un uuid; los datos públicos se limitan a los sensores que usan los widgets de ese tablero. Caché de 20 s por token.
+- `dashboard_data.js`: la lógica del lote pasa a `runBatch(requests, filterAccessible)` (misma respuesta de siempre).
+
 ## 2026-12-05 — Planta de demostración más completa (simulador y sembrado)
 - `scripts/simulador-planta.js`: tres equipos nuevos — **llenadora** (tanque de mezcla, agitador, dosificación, válvula, banda, botellas), **caldera** (quemador, presión y temperatura de vapor, nivel, alimentación, gas, chimenea) y **chiller** (agua helada, retorno, recirculación, torre). `SIM_ONLY=llenadora,caldera` limita los tipos que manda. Exporta `MODELS` para reutilizarlos.
 - `scripts/sembrar-planta-demo.js <organization_id> [--dias 21] [--paros 30]` (nuevo): crea los dispositivos y sensores que falten, rellena histórico simulado (una lectura cada 5 min, solo antes de la primera lectura de cada sensor) y agrega paros de andón pasados ya cerrados. Solo agrega; se puede repetir sin duplicar.

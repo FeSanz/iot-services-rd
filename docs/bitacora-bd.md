@@ -418,5 +418,26 @@ Pedido del usuario: un tablero nuevo con todos los widgets existentes. Org 15 (P
 - **LECTURA** (2026-12-05, Eventos): esquema de `mes_event_*`, reglas y bitácora existentes, y frecuencia y duración de la señal «Paro / alarma» (sensor 292) en 48 h para elegir un disparo poco frecuente.
 - **DATOS** (2026-12-05, a pedido del usuario): `INSERT mes_event_rules` → regla **3** «Prueba: alarma prolongada en Línea 1» (organización 15, `sendEmail` al correo del usuario 1, sin repetición ni correo de recuperación) e `INSERT mes_event_conditions` → sensor 292 `== 1` con retardo de 30 min (≈6 avisos al día con los datos simulados). Para quitarla: `DELETE FROM mes_event_rules WHERE event_id = 3` (o apagarla en Sensores → Eventos).
 
+## 2026-12-05 — Tableros compartidos por enlace
+
+### LECTURA
+- Columnas de `mes_dashboards_group` y `mes_dashboards`; `settings` del tablero 30 y `parameters->appearance/style` de sus widgets (ninguno con apariencia propia); claves con «sensor» dentro de `parameters` (solo `sensors[]` y `sensor_id`); extensiones instaladas y `gen_random_uuid()` disponible.
+
+### ESQUEMA (aditivo, aplicado)
+```sql
+CREATE TABLE IF NOT EXISTS mes_dashboard_shares (
+  share_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  dashboard_group_id integer NOT NULL UNIQUE REFERENCES mes_dashboards_group(dashboard_group_id) ON DELETE CASCADE,
+  enabled boolean NOT NULL DEFAULT true,
+  options jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_by integer,
+  created_date timestamptz NOT NULL DEFAULT now(),
+  updated_date timestamptz NOT NULL DEFAULT now()
+);
+```
+
+### DATOS
+- Una fila en `mes_dashboard_shares` para el tablero **30** (Planta Demo), creada con `PUT /dashboardsGroup/30/share` al probar: activo, opciones por defecto más `png`. Se quita desde Configuración del tablero → Compartir, o con `DELETE /dashboardsGroup/30/share`.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

@@ -141,6 +141,20 @@ Ver tabla en `mes/docs/dashboards-actual.md`. `mes_dashboards` = widget, `mes_da
 ```
 Límites: 100 requests, 200 sensores por request. Todos los `latest` se resuelven en una sola query. Solo sensores de organizaciones del usuario (`mes_users_org`); un error en un key no afecta a los demás.
 
+### Compartir un tablero por enlace — `dashboard_share.js` (2026-12-05)
+
+| Método | Ruta | Sesión | Qué hace |
+|---|---|---|---|
+| GET | `/dashboardsGroup/:id/share` | sí (dashboards·view) | `{ share: { token, enabled, options } \| null, defaults }` |
+| PUT | `/dashboardsGroup/:id/share` | sí (dashboards·edit) | body `{ enabled?, options?, regenerate? }`; crea o actualiza. `regenerate` cambia el token |
+| DELETE | `/dashboardsGroup/:id/share` | sí (dashboards·edit) | borra el enlace |
+| GET | `/public/dashboards/:token` | **no** | todo lo de la vista: `{ dashboardData, version, items, settings, orgSettings, sections, options }` |
+| POST | `/public/dashboards/:token/data` | **no** | como `POST /dashboards/data`, solo para los sensores que usan los widgets de ese tablero |
+
+- `token` = uuid de `mes_dashboard_shares.share_id`; inválido, pausado o inexistente → 404 «Enlace no disponible».
+- `options` (booleanos): `live, fullscreen, theme, range, hideBar` (true por defecto) y `png, pdf, widget, tv` (false). Solo deciden qué botones ve quien abre el enlace: ninguna ruta pública escribe.
+- `dashboard_data.js` exporta `runBatch(requests, filterAccessible)`: lo usan la ruta con sesión (sensores de las organizaciones del usuario) y la pública (sensores del tablero).
+
 ## Mantenimiento / Andon — `alerts.js`, `failtures.js`, `notifications.js`
 | Método | Ruta |
 |---|---|

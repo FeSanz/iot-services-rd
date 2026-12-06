@@ -31,6 +31,10 @@ Esquema de referencia en `assets/db/tables.sql` (no se aplica solo). Índices en
 - `mes_email_templates` (`company_id`, `key`, `subject`, `title`, `body`, `button`, `accent`, `updated_by`, `updated_at`; único `company_id + key`): redacción de correos cambiada por la compañía. Campo `NULL` = texto de omisión de `lib/mail_templates.js`.
 - `mes_password_resets` (`user_id`, `token_hash` único, `kind` reset|invite, `expires_at`, `used_at`, `created_at`): enlaces de un solo uso. Solo se guarda el sha256 del token.
 
+### Tableros compartidos por enlace (2026-12-05)
+
+`mes_dashboard_shares`: `share_id uuid PK` (el token del enlace), `dashboard_group_id` (único; FK con borrado en cascada), `enabled`, `options jsonb`, `created_by`, `created_date`, `updated_date`. Un enlace por tablero.
+
 ## Índices relevantes
 
 - `idx_sensor_data_sensor (sensor_id)`.
