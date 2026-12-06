@@ -414,48 +414,45 @@ router.get('/sensorsDataHM', async (req, res) => {
 });
 
 // ===============================================
-// POST /sensorsData  Refactorizado
+// Ingesta desde dispositivos — POST /sensorsData (lote) y POST /sensorData (una lectura)
+// El token del dispositivo va en el cuerpo (`token`) o en la cabecera `X-Device-Token` /
+// `Authorization: Bearer <token>`. Respuesta con la misma plantilla en los dos:
+//   { errorsExistFlag, message, accepted, rejected, server_time, items: [{ sensor_var, status, code, value?, time?, message? }] }
+// Detalle de cuerpos y códigos: services/handlers/sensor_data_handler.js
 // ===============================================
+function deviceBody(req) {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    if (body.token) return body;
+    const auth = String(req.headers['authorization'] || '');
+    const token = req.headers['x-device-token'] || (/^Bearer\s+\S+/i.test(auth) ? auth.replace(/^Bearer\s+/i, '') : '');
+    return token ? { ...body, token: String(token).trim() } : body;
+}
+const ingestResponse = (result) => ({
+    errorsExistFlag: !result.success,
+    message: result.message,
+    accepted: result.accepted,
+    rejected: result.rejected,
+    server_time: result.server_time,
+    items: result.items || [],
+});
+
 router.post('/sensorsData', async (req, res) => {
     try {
-        const result = await sensorsDataHandler(req.body);
-
-        res.status(result.status).json({
-            errorsExistFlag: !result.success,
-            message: result.message,
-            items: result.items || null
-        });
-
+        const result = await sensorsDataHandler(deviceBody(req));
+        res.status(result.status).json(ingestResponse(result));
     } catch (error) {
         console.error('Error al guardar datos:', error);
-        res.status(500).json({
-            errorsExistFlag: true,
-            message: 'Error al guardar en base de datos'
-        });
+        res.status(500).json({ errorsExistFlag: true, message: 'Error al guardar en base de datos', accepted: 0, rejected: 0, server_time: new Date().toISOString(), items: [] });
     }
 });
 
-// ===============================================
-// POST /sensorData  Refactorizado
-// ===============================================
 router.post('/sensorData', async (req, res) => {
     try {
-        const result = await sensorDataHandler(req.body);
-
-        if (!result.success) {
-            return res.status(result.status).json({
-                errorsExistFlag: true,
-                message: result.message
-            });
-        }
-
-        res.status(result.status).json({
-            errorsExistFlag: false
-        });
-
+        const result = await sensorDataHandler(deviceBody(req));
+        res.status(result.status).json(ingestResponse(result));
     } catch (error) {
         console.error('Error al insertar dato de sensor:', error);
-        res.status(500).json({ error: 'Error al insertar dato de sensor' });
+        res.status(500).json({ errorsExistFlag: true, message: 'Error al insertar dato de sensor', accepted: 0, rejected: 0, server_time: new Date().toISOString(), items: [] });
     }
 });
 // Borrar un dato: con sesión e Histórico en Administrar (antes no pedía sesión; roles fase 4, 2026-12-04)

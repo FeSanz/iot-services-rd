@@ -447,5 +447,22 @@ Quitar la restricción no borra datos (la tabla tenía 1 fila). Al probar se cre
 ### DATOS
 - Una fila en `mes_dashboard_shares` para el tablero **30** (Planta Demo), creada con `PUT /dashboardsGroup/30/share` al probar: activo, opciones por defecto más `png`. Se quita desde Configuración del tablero → Compartir.
 
+## 2026-12-05 — Revisión y mejora de la ingesta de sensores
+
+- **LECTURA**: columnas, restricciones e índices de `mes_machines`, `mes_sensors`, `mes_sensor_data`; tamaños y uso de índices (`pg_stat_user_indexes`); conteo de tokens y de `(machine_id, var)` repetidos (ninguno); tipo de los valores recientes (todos numéricos). `mes_sensor_data`: ≈3.28 M filas, tabla 483 MB; índices: PK 186 MB, `idx_sensor_data_sensor_datetime` 219 MB, `idx_sensor_data_historical` 100 MB, `idx_sensor_data_sensor_time` 99 MB, `idx_sensor_data_sensor` 55 MB.
+- **ESQUEMA (aditivo, aplicado)**:
+  ```sql
+  CREATE UNIQUE INDEX IF NOT EXISTS uq_machines_token ON mes_machines (token) WHERE token IS NOT NULL AND token <> '';
+  CREATE UNIQUE INDEX IF NOT EXISTS uq_sensors_machine_var ON mes_sensors (machine_id, var);
+  ```
+- **DATOS (prueba, ya limpiados)**: para probar los cuerpos nuevos se insertaron 4 lecturas en la máquina 144 (`mixer` ×3, `mix_level` ×1 con 42.5) y el lote creó el sensor `no_existe_zz` con 1 lectura. Se borraron las 5 lecturas por `sensor_id` + `date_time` exactos y el sensor de prueba. No queda nada de la prueba.
+- **No hecho (no aditivo, lo decide el usuario)**: quitar los índices repetidos de `mes_sensor_data` (`idx_sensor_data_historical` o `idx_sensor_data_sensor_time`, que son idénticos; `idx_sensor_data_sensor`; y elegir entre ASC y DESC). Sugerido, fuera de horas de carga:
+  ```sql
+  DROP INDEX CONCURRENTLY IF EXISTS idx_sensor_data_sensor;
+  DROP INDEX CONCURRENTLY IF EXISTS idx_sensor_data_historical;
+  -- y, tras confirmar que las consultas de último valor siguen rápidas con el ASC:
+  -- DROP INDEX CONCURRENTLY IF EXISTS idx_sensor_data_sensor_datetime;
+  ```
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

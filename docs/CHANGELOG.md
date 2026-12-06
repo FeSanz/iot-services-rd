@@ -8,6 +8,15 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-05 — Ingesta de sensores: cuerpos, respuesta única e índices
+- **SQL: YA APLICADO en Render** (aditivo): únicos `uq_machines_token` y `uq_sensors_machine_var` (ver bitácora).
+- `handlers/sensor_data_handler.js` reescrito: lote compacto `values: {var: valor}` además de `items`; `ts` opcional (ISO o epoch, −30 días…+5 min) por lectura o en la raíz; valores numéricos en texto y booleanos; tope de 200 lecturas; cada lectura se guarda por separado; el relleno de histórico (>2 min) no dispara tiempo real ni reglas.
+- **Respuesta única** en `POST /sensorData` y `POST /sensorsData`: `{errorsExistFlag, message, accepted, rejected, server_time, items:[{sensor_var, status, code, value, time, message}]}`. Solo agrega campos: el firmware anterior sigue funcionando. Lote sin nada válido → 422.
+- Token también por cabecera `X-Device-Token` o `Authorization: Bearer`.
+- MQTT (`sensores/batch/<id>`, `sensores/<var>/data`): aceptan `values` y `ts`.
+- `docs/api.md`: sección «Ingesta desde dispositivos» con ejemplo por defecto en ESP32.
+- Probado contra la BD con la máquina 144 (datos de prueba borrados).
+
 ## 2026-12-05 — Varios enlaces por tablero (hasta 5)
 - **SQL: YA APLICADO en Render**: `mes_dashboard_shares` gana `name`, pierde el único por tablero y tiene índice por tablero (ver bitácora).
 - `dashboard_share.js`: las rutas de administración pasan a `GET/POST /dashboardsGroup/:id/shares` y `PUT/DELETE /dashboardsGroup/:id/shares/:token` (reemplazan a `/share`, que duró un commit). Tope de 5 revisado en el mismo INSERT. Las rutas públicas no cambian.
