@@ -285,8 +285,12 @@ Detalle en [correos-y-acceso.md](correos-y-acceso.md).
 |---|---|---|
 | `POST /auth/forgot-password` `{ email }` | No | Manda el enlace (60 min). Siempre responde igual. 429 si se abusa. |
 | `GET /auth/reset-password/:token` | No | `{ kind: reset|invite, name, email, minLength }` o 404 si venció/se usó. |
-| `POST /auth/reset-password` `{ token, password }` | No | Guarda la contraseña (base64 como en el login; mínimo 8). |
-| `POST /users` sin `password` | Sí (`users` editar) | Crea el usuario y manda invitación (72 h). Responde `invited: true|false`. |
+| `POST /auth/reset-password` `{ token, password }` | No | Guarda la contraseña (base64 como en el login; mínimo 8; no puede ser la inicial) y apaga `must_reset`. |
+| `POST /users` | Sí (`users` editar) | **2026-12-05:** crea el usuario con la contraseña inicial (`DEFAULT_USER_PASSWORD`, omisión `space123`) y `must_reset = true`. **No manda correo.** El `password` del cuerpo se ignora (salvo en el alta inicial/setup). Responde `must_reset`. |
+| `POST /login` con `must_reset` | No | Con la contraseña correcta **no** entra: manda el enlace de restablecer (60 min, máx. uno cada 2 min) y responde **403** `{ code: "PASSWORD_RESET_REQUIRED", mailSent, email (enmascarado), message }`. |
+| `POST /users/:id/reset-password` | Sí (`users` editar) | «Restablecer contraseña»: manda el enlace, marca `must_reset` y cierra sus sesiones. Nadie le escribe la contraseña. |
+| `PUT /users/:id` | Sí (`users` editar) | El `password` solo se aplica si es tu propio usuario; para otro se ignora. |
+| `GET /users` | Sí (`users` ver) | Cada usuario trae `must_reset`. Solo a un SuperAdmin le agrega `defaultPassword` (las contraseñas reales están con hash: nadie las puede ver). |
 | `POST /users/:id/invite` | Sí (`users` editar) | Reenvía el enlace. |
 | `GET /email-templates` | Sí (`users` admin) | Redacción vigente de cada plantilla, variables y si está cambiada. |
 | `PUT /email-templates/:key` | Sí (`users` admin) | Guarda `{ subject, title, body, button, accent }` (vacío = omisión). |

@@ -8,6 +8,14 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-05 — Contraseña inicial y cambio obligatorio por correo
+- **SQL: YA APLICADO en Render**: `mes_users.must_reset` (ver bitácora). Los 17 usuarios existentes (todos menos el 1) quedaron marcados.
+- Alta de usuario: nace con la contraseña inicial (`DEFAULT_USER_PASSWORD`, omisión `space123`) y `must_reset`; ya no se manda invitación al crearlo.
+- Login con `must_reset`: no entrega sesión; manda el enlace de restablecer y responde 403 `PASSWORD_RESET_REQUIRED`. La contraseña inicial no sirve para entrar ni se acepta como contraseña nueva.
+- `POST /users/:id/reset-password`: manda el enlace, marca `must_reset` y cierra sus sesiones. `PUT /users/:id` ya no cambia la contraseña de otro usuario.
+- `GET /users`: `must_reset` por usuario y `defaultPassword` solo para SuperAdmin.
+- Probado con un usuario de prueba y el correo apagado (alta, 403 al entrar, cambio por enlace, entrada normal, PUT sin efecto).
+
 ## 2026-12-05 — Ingesta de sensores: cuerpos, respuesta única e índices
 - **SQL: YA APLICADO en Render** (aditivo): únicos `uq_machines_token` y `uq_sensors_machine_var` (ver bitácora).
 - `handlers/sensor_data_handler.js` reescrito: lote compacto `values: {var: valor}` además de `items`; `ts` opcional (ISO o epoch, −30 días…+5 min) por lectura o en la raíz; valores numéricos en texto y booleanos; tope de 200 lecturas; cada lectura se guarda por separado; el relleno de histórico (>2 min) no dispara tiempo real ni reglas.

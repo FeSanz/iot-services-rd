@@ -464,5 +464,12 @@ Quitar la restricción no borra datos (la tabla tenía 1 fila). Al probar se cre
   -- DROP INDEX CONCURRENTLY IF EXISTS idx_sensor_data_sensor_datetime;
   ```
 
+## 2026-12-05 — Contraseña inicial y cambio obligatorio
+
+- **LECTURA**: columnas de `mes_users` y `mes_password_resets`; lista de usuarios (id, rol, activo) para ubicar la cuenta del dueño (usuario 1).
+- **ESQUEMA (aditivo, aplicado)**: `ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS must_reset boolean NOT NULL DEFAULT false;`
+- **DATOS (pedido por el usuario)**: `UPDATE mes_users SET must_reset = true WHERE user_id <> 1 AND must_reset = false;` → 17 usuarios marcados; el usuario 1 queda fuera. Tiene efecto cuando se despliegue el backend de este día. Para revertir: `UPDATE mes_users SET must_reset = false;`
+- **DATOS (prueba, ya limpiados)**: se crearon y borraron dos usuarios de prueba (`prueba.*@example.invalid`, ids 21 y 22) con sus enlaces; no queda ninguno.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
