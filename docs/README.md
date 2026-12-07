@@ -10,6 +10,7 @@ Backend Node/Express del MES. Frontend en el repo `mes` (docs en `../../mes/docs
 | [esquema-bd.md](esquema-bd.md) | Esquema **real** leído de la BD (columnas, tipos, FKs, índices) + consulta para regenerarlo |
 | [correos-y-acceso.md](correos-y-acceso.md) | Correos (plantillas, SMTP, quién recibe), notificaciones, contraseñas por enlace y **lo que hay que configurar** |
 | [CHANGELOG.md](CHANGELOG.md) | Bitácora de cambios del backend |
+| [pendientes.md](pendientes.md) | Pendientes anotados para resolver después |
 | `../../mes/docs/arquitectura-general.md` | Visión completa del sistema |
 | `../../mes/docs/plan-dashboards.md` | Plan de acción de dashboards (incluye cambios de back) |
 
