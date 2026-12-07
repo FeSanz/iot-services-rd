@@ -8,6 +8,13 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-06 — Dependencias: sin avisos de paquetes obsoletos
+
+- `firebase-admin` 13 → 14.5.1. `iot/notifications.js` usa la API modular (`firebase-admin/app`, `firebase-admin/messaging`); la v14 quitó `admin.credential` y `admin.messaging()`.
+- `package.json`: `overrides` (npm) y `resolutions` (yarn, el que usa Render) para lo que arrastra `exceljs` 4.4.0: `uuid` 11, `unzipper` 0.12 (sin `fstream`/`rimraf`), `fast-csv` 5 (sin `lodash.isequal`) y `glob` 15 (sin `inflight`). `archiver` se queda en 5: con la 7 falla el escritor por flujo de exceljs.
+- `vendor/node-domexception`: sustituto local de una línea (`globalThis.DOMException`) para el paquete obsoleto que pide `node-fetch`.
+- Probado: xlsx en memoria y por flujo, lectura por flujo, csv; envío de prueba a FCM (`dryRun`) autenticó bien; `yarn install` y `npm install` sin avisos de paquetes.
+
 ## 2026-12-06 — Broker MQTT: sin puerto TCP en Render y errores resumidos
 
 - En Render ya no se abre el 1883 (escuchar en loopback no bastó: el error seguía). `MQTT_BROKER_HOST` lo abre.

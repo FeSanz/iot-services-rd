@@ -2,7 +2,9 @@ const express = require('express');
 const router = express.Router();
 const authenticateToken = require('../../middleware/authenticateToken');
 const pool = require('../../database/pool');
-const admin = require("firebase-admin");
+// API modular: firebase-admin 14 quitó el objeto global con credential y messaging(). 2026-12-06
+const { initializeApp, cert } = require("firebase-admin/app");
+const { getMessaging } = require("firebase-admin/messaging");
 
 const serviceAccount = {
     type: process.env.FIREBASE_TYPE,
@@ -15,8 +17,8 @@ const serviceAccount = {
     token_uri: process.env.FIREBASE_TOKEN_URI,
 };
 
-admin.initializeApp({
-    credential: admin.credential.cert(serviceAccount),
+initializeApp({
+    credential: cert(serviceAccount),
 });
 async function sendNotification(organization, title, alert_id, body) {
     try {
@@ -62,7 +64,7 @@ async function sendNotification(organization, title, alert_id, body) {
             };
 
             try {
-                await admin.messaging().send(message);
+                await getMessaging().send(message);
                 successCount++;
             } catch (err) {
                 console.error('Error enviando a token:', token, err.code);
@@ -168,7 +170,7 @@ router.post('/customNotification', async (req, res) => {
             token
         };
 
-        const response = await admin.messaging().send(message);
+        const response = await getMessaging().send(message);
 
         res.status(201).json({
             existError: false,
