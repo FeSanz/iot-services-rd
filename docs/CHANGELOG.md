@@ -8,6 +8,10 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-07 — Tableros existentes al formato nuevo (solo datos)
+
+- Los 14 tableros pasaron a `version = 2`, sin borde en los widgets, con acomodo compacto y, donde ayudaba, banner y separadores. Respaldo por tablero en `mes_dashboard_backups` (ids 3–16). Detalle y cómo revertir en `docs/bitacora-bd.md`. Sin cambios de código ni de esquema.
+
 ## 2026-12-07 — Sesión vigente sin volver a entrar
 
 - `GET /session/me` (sesión): devuelve lo mismo que `items` de `/login` (compañía, organizaciones, ajustes, rol, permisos, tableros, preferencias) leído en ese momento de la BD. Usuario borrado o desactivado → 401.
