@@ -13,6 +13,32 @@ async function visibleGroups(req, rows) {
 
 const pool = require('../../database/pool');
 
+/**
+ * Identificador público del tablero (2026-12-07): la dirección /dashboard/<public_id> ya no muestra el id de la BD.
+ * GET /dashboardsGroup/resolve?keys=31,t3140989a1 → [{ id, public_id }] de los que el usuario puede ver.
+ * Acepta id numérico o public_id; lo que no existe o no es suyo simplemente no viene (no revela si existe).
+ */
+router.get('/dashboardsGroup/resolve', authenticateToken, async (req, res) => {
+    const userId = req.user?.user_id || req.user?.userId;
+    const keys = String(req.query.keys || '').split(',').map(k => k.trim().toLowerCase()).filter(Boolean).slice(0, 50);
+    const ids = keys.filter(k => /^\d{1,9}$/.test(k)).map(Number);
+    const pubs = keys.filter(k => /^t[0-9a-f]{9}$/.test(k));
+    if (!userId || (!ids.length && !pubs.length)) return res.json({ errorsExistFlag: false, items: [] });
+    try {
+        const r = await pool.query(
+            `SELECT g.dashboard_group_id, g.public_id
+               FROM mes_dashboards_group g
+              WHERE (g.dashboard_group_id = ANY($1::int[]) OR g.public_id = ANY($2::text[]))
+                AND EXISTS (SELECT 1 FROM mes_users_org uo WHERE uo.user_id = $3 AND uo.organization_id = g.organization_id)`,
+            [ids, pubs, userId]);
+        const rows = await visibleGroups(req, r.rows);
+        res.json({ errorsExistFlag: false, items: rows.map(x => ({ id: x.dashboard_group_id, public_id: x.public_id })) });
+    } catch (error) {
+        console.error('Error al resolver tableros:', error.message);
+        res.status(500).json({ errorsExistFlag: true, message: 'Error al consultar el tablero' });
+    }
+});
+
 router.get('/dashboardsGroup/byOrganizations', authenticateToken, async (req, res) => {
     const orgParam = req.query.organizations;
 
@@ -39,6 +65,7 @@ router.get('/dashboardsGroup/byOrganizations', authenticateToken, async (req, re
               g.created_date,
               g.organization_id,
               g.index,
+              g.public_id,
               g.settings->>'icon' AS icon,
               o.name AS organization_name
             FROM mes_dashboards_group g

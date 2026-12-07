@@ -36,6 +36,7 @@ router.get('/dashboards/group/:groupId', authenticateToken, requirePermission('d
                 g.created_date,
                 g.organization_id,
                 g.index,
+                g.public_id,
                 o.name AS organization_name
              FROM mes_dashboards_group g
              INNER JOIN mes_organizations o ON g.organization_id = o.organization_id

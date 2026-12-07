@@ -117,3 +117,7 @@ ALTER TABLE mes_organizations ADD COLUMN IF NOT EXISTS icon TEXT, ADD COLUMN IF 
 CREATE TABLE IF NOT EXISTS mes_email_templates (template_id SERIAL PRIMARY KEY, company_id INTEGER NOT NULL, key TEXT NOT NULL, subject TEXT, title TEXT, body TEXT, button TEXT, accent TEXT, updated_by INTEGER, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE (company_id, key)); -- campo NULL = redacción de omisión (lib/mail_templates.js)
 CREATE TABLE IF NOT EXISTS mes_password_resets (reset_id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL, token_hash TEXT NOT NULL UNIQUE, kind TEXT NOT NULL DEFAULT 'reset', expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT now()); -- solo el hash (sha256) del token; kind = reset | invite
 CREATE INDEX IF NOT EXISTS idx_password_resets_user ON mes_password_resets (user_id);
+
+-- 2026-12-07: identificador público del tablero (lo que se ve en /dashboard/<public_id>)
+ALTER TABLE mes_dashboards_group ADD COLUMN IF NOT EXISTS public_id TEXT NOT NULL DEFAULT ('t' || substr(md5(gen_random_uuid()::text), 1, 9));
+CREATE UNIQUE INDEX IF NOT EXISTS ux_dashboards_group_public_id ON mes_dashboards_group (public_id);

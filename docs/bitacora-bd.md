@@ -501,5 +501,22 @@ update mes_event_rules set actions = actions::jsonb - 'sendPush' where event_id 
 ```
 Filas: 1, 2 y 3 quedan sin la clave `sendPush` (no mandan notificación a la app). Correo y demás acciones sin cambio. Para activarla de nuevo: interruptor «Notificación en la app» en el editor del evento.
 
+## 2026-12-07 — Identificador público de tablero y pruebas de compartir
+
+### LECTURA
+- Columnas e índices de `mes_dashboards_group`; conteo (14 filas) y versión de PostgreSQL (16.14). `settings` del tablero 31 (revisión de contraste). Conteo de `mes_dashboard_shares` por tablero.
+
+### DDL (aditivo)
+```sql
+alter table mes_dashboards_group add column if not exists public_id text not null
+  default ('t' || substr(md5(gen_random_uuid()::text), 1, 9));
+create unique index if not exists ux_dashboards_group_public_id on mes_dashboards_group (public_id);
+```
+Las 14 filas existentes quedaron con su `public_id` (el valor por defecto se evalúa por fila). Revertir: `drop index ux_dashboards_group_public_id; alter table mes_dashboards_group drop column public_id;`
+
+### DATOS (prueba, sin rastro)
+- Enlace compartido «Enlace 1» creado y editado en el tablero 32 desde la interfaz de prueba, y borrado después:
+  `delete from mes_dashboard_shares where dashboard_group_id = 32 and name = 'Enlace 1' and created_date > now() - interval '15 minutes'` (1 fila).
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
