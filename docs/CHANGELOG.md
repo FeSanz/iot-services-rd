@@ -8,6 +8,11 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-07 — Sesión vigente sin volver a entrar
+
+- `GET /session/me` (sesión): devuelve lo mismo que `items` de `/login` (compañía, organizaciones, ajustes, rol, permisos, tableros, preferencias) leído en ese momento de la BD. Usuario borrado o desactivado → 401.
+- `/login` y `/session/me` comparten `sessionItems()` en `services/iot/auth.js`. Sin cambios de BD.
+
 ## 2026-12-07 — Identificador público de tablero
 
 - **SQL: YA APLICADO en Render** (aditivo): `mes_dashboards_group.public_id TEXT NOT NULL DEFAULT ('t' || substr(md5(gen_random_uuid()::text), 1, 9))` + índice único `ux_dashboards_group_public_id`. Los 14 tableros existentes recibieron el suyo; los nuevos lo toman del valor por defecto. En `assets/db/indices.sql`.

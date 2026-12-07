@@ -43,6 +43,63 @@ function generateToken(user) {
     );
 }
 
+/**
+ * Datos de sesión del usuario (lo que guarda la app en `userData`): compañía, organizaciones, ajustes,
+ * rol, permisos, tableros y preferencias. Lo usan /login y /session/me, así ambos responden igual.
+ */
+async function sessionItems(user) {
+    const company = await pool.query(`
+        SELECT
+            C.company_id AS "CompanyId",
+            C.name AS "Name",
+            json_agg(DISTINCT jsonb_build_object(
+                'OrganizationId', O.organization_id, 
+                'Code', O.code,
+                'Name', O.name, 
+                'Location', O.location, 
+                'WorkMethod', O.work_method, 
+                'BUId', O.bu_id, 
+                'Coordinates', O.coordinates)
+            ) AS "Organizations",
+            CASE
+                WHEN COUNT(S.company_id) > 0 THEN
+                    json_agg(DISTINCT jsonb_build_object(
+                        'Name', S.name,
+                        'Value', S.value,
+                        'Type', S.type, 
+                        'EnabledFlag', S.enabled_flag,
+                        'UpdatedBy', S.updated_by, 
+                        'UpdatedDate', S.updated_date)
+                    )
+                ELSE NULL
+            END AS "Settings"
+        FROM MES_USERS U
+        INNER JOIN MES_USERS_ORG UO ON U.user_id = UO.user_id
+        INNER JOIN MES_ORGANIZATIONS O ON UO.organization_id = O.organization_id
+        INNER JOIN MES_COMPANIES C ON O.company_id = C.company_id
+        LEFT JOIN MES_SETTINGS S ON C.company_id = S.company_id
+        WHERE U.user_id = $1
+        GROUP BY C.company_id, C.name
+    `, [user.user_id]);
+    // Permisos por área y alcance de tableros (fase 1 de roles, 2026-12-04). Si falla, sigue como antes.
+    let access = null;
+    try { access = await accessForUser(user.user_id, user.role); } catch (e) { console.error('Permisos del usuario:', e.message); }
+    // Tema general del usuario (2026-12-04). Tolerante: sin la columna, sigue igual.
+    let preferences = null;
+    try { preferences = (await pool.query('SELECT preferences FROM mes_users WHERE user_id = $1', [user.user_id])).rows[0]?.preferences || null; }
+    catch (e) { if (e.code !== '42703') console.error('Preferencias del usuario:', e.message); }
+    return {
+        UserId: user.user_id,
+        Role: user.role,
+        Name: user.name,
+        Type: user.type,
+        Level: user.level,
+        Company: company.rows[0],
+        Preferences: preferences,
+        ...(access ? { RoleId: access.roleId, RoleKey: access.roleKey, RoleName: access.roleName, Permissions: access.permissions, Dashboards: access.dashboards } : {})
+    };
+}
+
 /** Último correo de restablecer enviado desde el login, por usuario. */
 const resetMailAt = new Map();
 
@@ -109,70 +166,34 @@ router.post('/login', async (req, res) => {
             });
         }
 
-        const company = await pool.query(`
-            SELECT
-                C.company_id AS "CompanyId",
-                C.name AS "Name",
-                json_agg(DISTINCT jsonb_build_object(
-                    'OrganizationId', O.organization_id, 
-                    'Code', O.code,
-                    'Name', O.name, 
-                    'Location', O.location, 
-                    'WorkMethod', O.work_method, 
-                    'BUId', O.bu_id, 
-                    'Coordinates', O.coordinates)
-                ) AS "Organizations",
-                CASE
-                    WHEN COUNT(S.company_id) > 0 THEN
-                        json_agg(DISTINCT jsonb_build_object(
-                            'Name', S.name,
-                            'Value', S.value,
-                            'Type', S.type, 
-                            'EnabledFlag', S.enabled_flag,
-                            'UpdatedBy', S.updated_by, 
-                            'UpdatedDate', S.updated_date)
-                        )
-                    ELSE NULL
-                END AS "Settings"
-            FROM MES_USERS U
-            INNER JOIN MES_USERS_ORG UO ON U.user_id = UO.user_id
-            INNER JOIN MES_ORGANIZATIONS O ON UO.organization_id = O.organization_id
-            INNER JOIN MES_COMPANIES C ON O.company_id = C.company_id
-            LEFT JOIN MES_SETTINGS S ON C.company_id = S.company_id
-            WHERE U.user_id = $1
-            GROUP BY C.company_id, C.name
-        `, [user.user_id]);
-
         const token = generateToken(user); // ✅ Generar el token
-        // Permisos por área y alcance de tableros (fase 1 de roles, 2026-12-04). Si falla, el login sigue como antes.
-        let access = null;
-        try { access = await accessForUser(user.user_id, user.role); } catch (e) { console.error('Permisos del usuario:', e.message); }
-        // Tema general del usuario (2026-12-04). Tolerante: sin la columna, el login sigue igual.
-        let preferences = null;
-        try { preferences = (await pool.query('SELECT preferences FROM mes_users WHERE user_id = $1', [user.user_id])).rows[0]?.preferences || null; }
-        catch (e) { if (e.code !== '42703') console.error('Preferencias del usuario:', e.message); }
+        const items = await sessionItems(user);
 
-        return res.json({
-            errorsExistFlag: false,
-            message: 'OK',
-            token, // ✅ Retornar token aquí
-            items: {
-                UserId: user.user_id,
-                Role: user.role,
-                Name: user.name,
-                Type: user.type,
-                Level: user.level,
-                Company: company.rows[0],
-                Preferences: preferences,
-                ...(access ? { RoleId: access.roleId, RoleKey: access.roleKey, RoleName: access.roleName, Permissions: access.permissions, Dashboards: access.dashboards } : {})
-            }
-        });
+        return res.json({ errorsExistFlag: false, message: 'OK', token, items });
     } catch (error) {
         console.error('Error en login:', error);
         return res.status(500).json({ errorsExistFlag: true, message: 'Error en el servidor' });
     }
 });
 
+
+/**
+ * Sesión vigente (2026-12-07): lo mismo que `items` de /login, leído ahora de la BD. La app lo consulta cada
+ * minuto y al navegar, así un cambio de rol, permisos, tableros u organizaciones se ve sin volver a entrar.
+ * Usuario borrado o desactivado → 401 (la app cierra la sesión).
+ */
+router.get('/session/me', authenticateToken, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const r = await pool.query('SELECT user_id, role, name, type, level, enabled_flag FROM mes_users WHERE user_id = $1', [req.user.user_id]);
+        const user = r.rows[0];
+        if (!user || user.enabled_flag !== 'Y') return res.status(401).json({ errorsExistFlag: true, message: 'Cuenta desactivada' });
+        res.json({ errorsExistFlag: false, message: 'OK', items: await sessionItems(user) });
+    } catch (e) {
+        console.error('session/me:', e.message);
+        res.status(500).json({ errorsExistFlag: true, message: 'Error en el servidor' });
+    }
+});
 
 /** Permisos vigentes del usuario de la sesión (para refrescar sin volver a entrar). 2026-12-04. */
 router.get('/permissions/me', authenticateToken, async (req, res) => {
