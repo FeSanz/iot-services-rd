@@ -152,6 +152,40 @@ async function triggerEvent(rule, evaluated) {
             console.error('[EVENTS] Error al enviar correo de evento:', err);
         }
     }
+    if (actions.sendPush) {
+        const icon = rule.severity === 'critical' ? '🔴' : rule.severity === 'info' ? 'ℹ️' : '⚠️';
+        const label = await sensorLabel(triggering.sensor_id);
+        await pushEvent(rule, `${icon} ${rule.name}`,
+            `${label}: ${formatValue(triggering.current_value)} (${triggering.operator} ${formatValue(triggering.threshold)})`);
+    }
+}
+
+// ---- Notificación en la app (2026-12-06): acción `sendPush` de la regla ----
+const formatValue = (v) => (Number.isFinite(Number(v)) ? String(Math.round(Number(v) * 100) / 100) : String(v ?? ''));
+
+async function sensorLabel(sensorId) {
+    try {
+        const r = await pool.query(
+            `SELECT s.name AS sensor, m.name AS machine FROM mes_sensors s
+             LEFT JOIN mes_machines m ON m.machine_id = s.machine_id WHERE s.sensor_id = $1`, [sensorId]);
+        const row = r.rows[0];
+        if (row) return [row.machine, row.sensor].filter(Boolean).join(' · ') || `Sensor ${sensorId}`;
+    } catch { /* se usa el id */ }
+    return `Sensor ${sensorId}`;
+}
+
+async function pushEvent(rule, title, body) {
+    try {
+        // require diferido: notifications.js carga Firebase y no hace falta al evaluar reglas sin push
+        const { sendPushToOrg } = require('../iot/notifications');
+        await sendPushToOrg(rule.organization_id, {
+            title, body,
+            data: { route: '/events', eventId: rule.event_id },
+            tag: `event_${rule.event_id}`,
+        });
+    } catch (err) {
+        console.error('[EVENTS] Error al enviar push de evento:', err);
+    }
 }
 
 async function maybeRepeatNotification(rule, state, evaluated) {
@@ -192,6 +226,9 @@ async function resolveEvent(rule) {
         } catch (err) {
             console.error('[EVENTS] Error al enviar correo de recuperación:', err);
         }
+    }
+    if (actions.sendPush) {
+        await pushEvent(rule, `✅ Resuelto: ${rule.name}`, 'La condición ya no se cumple.');
     }
 }
 

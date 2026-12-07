@@ -8,6 +8,13 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-06 — Eventos: notificación en la app (push)
+
+- Los eventos ya mandaban correo (`actions.sendEmail`); ahora también push con `actions.sendPush`: al dispararse (`⚠️ <regla>` con máquina · sensor, valor y condición), en cada repetición y al resolverse (`✅ Resuelto: <regla>`).
+- Destinatarios: los mismos del correo de alertas (usuarios de la organización con el área «Eventos») que tengan teléfono registrado. La notificación abre `/events`.
+- `iot/notifications.js`: `sendPushToOrg(organization, { title, body, data, tag, channelId })`; `sendNotification` (alertas de paro) la usa y se comporta igual.
+- Las 3 reglas existentes quedaron con `sendPush: true` (ver bitácora).
+
 ## 2026-12-06 — `/customNotification` arreglado y protegido
 
 - Antes no pedía sesión y siempre respondía 500 (usaba `failure_id`, que no existe).
