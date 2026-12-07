@@ -22,6 +22,8 @@ const PROVEEDORES = {
     // URL del proveedor", un error que no apunta a la causa.
     groq:   { prefijo: 'gsk_', largoMinimo: 20, requiereLlave: true, urlPorDefecto: 'https://api.groq.com/openai/v1' },
     openai: { prefijo: 'sk-',  largoMinimo: 20, requiereLlave: true, urlPorDefecto: 'https://api.openai.com/v1' },
+    // Claude. No habla el formato OpenAI: llm.client.js lo manda por llm.anthropic.js (SDK oficial).
+    anthropic: { prefijo: 'sk-ant-', largoMinimo: 20, requiereLlave: true, urlPorDefecto: 'https://api.anthropic.com' },
     // Cubre las dos formas de Ollama: la local (no pide llave) y Ollama Cloud
     // (si la pide, pero sin prefijo reconocible). Lo que las distingue es
     // base_url, no la llave -- por eso aqui base_url es obligatoria.

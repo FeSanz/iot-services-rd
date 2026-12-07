@@ -8,6 +8,13 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-07 — Proveedor Claude (Anthropic) y reorganizar tablero con IA
+
+- **Proveedor `anthropic`**: `services/ai/llm.anthropic.js` usa el SDK oficial (`@anthropic-ai/sdk`, dependencia nueva) y traduce mensajes y tools del formato interno. `llm.client.js` lo despacha por `provider`; `credentials.js` acepta llaves `sk-ant-…`. `agent.js`, `tablero.js` y `comentario.js` pasan `provider`. Sin `temperature`; `max_tokens` mínimo 16000; respaldo del servidor (`fallbacks`) en los modelos que lo admiten. Una negativa del modelo (`stop_reason: refusal`) se trata como respuesta rara.
+- **`POST /api/ai/dashboard-restructure`** (`tablero.js` → `proponerReestructura`): propone orden y tamaños para un tablero existente. No escribe nada. El modelo solo recibe `{id, tipo, nombre, w, h}`; no puede borrar ni inventar widgets (lo omitido vuelve al final, ids ajenos se descartan) y solo agrega `separator`/`banner`/`text` (máx. 20).
+- Sin cambios de BD. **Render**: el build debe instalar la dependencia nueva (`npm ci`/`npm install`).
+- No se probó contra la API real de ningún proveedor (solo validación con respuestas simuladas).
+
 ## 2026-12-07 — Tablas del asistente aplicadas
 
 - **SQL: YA APLICADO en Render** (aditivo): `mes_ai_credentials`, `mes_ai_audit`, `mes_ai_report_schedules`. Detalle en `bitacora-bd.md`.

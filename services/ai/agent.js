@@ -125,6 +125,7 @@ async function conversar({ scope, credencial, historial = [], pregunta }) {
         }
 
         const { message, usage } = await llm.chat({
+            provider: credencial.provider,
             baseUrl: credencial.baseUrl,
             apiKey: credencial.apiKey,
             model: credencial.model,

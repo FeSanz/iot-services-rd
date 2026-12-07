@@ -13,7 +13,7 @@ const authenticateToken = require('../../middleware/authenticateToken');
 const pool = require('../../database/pool');
 const { resolveScope, scopeDeCompania, orgEnAlcance } = require('./scope');
 const { requirePermission } = require('../../middleware/permissions');
-const { proponerTableros } = require('./tablero');
+const { proponerTableros, proponerReestructura } = require('./tablero');
 const {
     PROVEEDORES,
     guardarCredencial,
@@ -422,6 +422,60 @@ router.post('/ai/dashboard-draft', authenticateToken, requirePermission('dashboa
         }));
     } catch (e) {
         responderError(res, e, 'POST /ai/dashboard-draft');
+    }
+});
+
+// --- reorganizar un tablero existente (2026-12-07) --------------------------
+//
+// Igual que el borrador: devuelve una PROPUESTA y no escribe nada. Del tablero
+// solo llega la lista {id, tipo, nombre, tamaño}; aplicar el cambio pasa por
+// dashboards/layout e import, que comprueban permiso y alcance del tablero.
+router.post('/ai/dashboard-restructure', authenticateToken, requirePermission('dashboards', 'edit'), async (req, res) => {
+    const empezo = Date.now();
+    try {
+        if (process.env.AGENT_ENABLED !== 'true') {
+            throw Object.assign(new Error('El asistente esta apagado (AGENT_ENABLED)'), { status: 503 });
+        }
+        const peticion = typeof req.body.prompt === 'string' ? req.body.prompt.trim() : '';
+        if (!peticion) throw Object.assign(new Error('Falta "prompt" en el cuerpo'), { status: 400 });
+        if (peticion.length > 2000) throw Object.assign(new Error('Las indicaciones son demasiado largas'), { status: 400 });
+
+        const scope = await contexto(req, { exigirSuperAdmin: false });
+        const organizationId = Number(req.body.organization_id);
+        if (!Number.isInteger(organizationId) || !orgEnAlcance(scope, organizationId)) {
+            throw Object.assign(new Error('Organizacion fuera de alcance'), { status: 403 });
+        }
+        const companyId = Number(Object.keys(scope.orgsPorCompania)
+            .find((c) => scope.orgsPorCompania[c].includes(organizationId)));
+        if (!(await asistenteEncendido(companyId))) {
+            throw Object.assign(new Error('El asistente no esta habilitado para tu compañia.'), { status: 403 });
+        }
+        const credencial = await obtenerCredencialActiva(companyId);
+
+        tomarLugar(companyId);
+        let r;
+        try {
+            r = await proponerReestructura({ credencial, peticion, actuales: req.body.widgets, temas: req.body.themes });
+        } finally {
+            soltarLugar(companyId);
+        }
+
+        await registrarTurno({
+            userId: scope.userId,
+            companyId,
+            pregunta: `[reestructurar] ${peticion}`,
+            respuesta: r.summary || `${r.items.length} elementos`,
+            herramientas: [{ nombre: 'tablero_reestructura' }],
+            tokens: r.tokens,
+            ms: Date.now() - empezo,
+        });
+
+        res.status(200).json(envolver('OK', {
+            items: r.items, theme: r.theme, tint: r.tint, summary: r.summary,
+            dropped: r.dropped, restored: r.restored, elapsed_ms: Date.now() - empezo,
+        }));
+    } catch (e) {
+        responderError(res, e, 'POST /ai/dashboard-restructure');
     }
 });
 

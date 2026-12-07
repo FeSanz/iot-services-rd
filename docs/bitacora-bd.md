@@ -547,5 +547,7 @@ Revertir un tablero: Configuración del tablero → respaldos → restaurar (reg
 - Resultado: `mes_ai_credentials` (14 columnas), `mes_ai_audit` (10), `mes_ai_report_schedules` (12), con sus índices. Las tres vacías.
 - No aplicado: `vistas_bot.sql` (8 vistas), el rol de solo lectura ni `ai_flag.sql` (dato por compañía; lo pone la pantalla al encender el asistente).
 
+- 2026-12-07 · Datos de prueba: por la app se crearon los tableros 36 y 37 («PRUEBA REORG (borrar)», 4 widgets de contenido, organización 15), se reorganizaron/deshicieron (`PUT /dashboards/layout`, `import`, `DELETE /dashboards/:id`) y se borraron por la app. Lectura de comprobación: `SELECT dashboard_group_id FROM mes_dashboards_group WHERE dashboard_group_id >= 35` → 0 filas. Sin DDL. Lectura: restricciones de `mes_ai_credentials` (`pg_constraint`) → sin CHECK sobre `provider`; `anthropic` no necesita cambio de esquema.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

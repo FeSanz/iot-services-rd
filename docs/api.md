@@ -366,6 +366,18 @@ Ambos: JWT + pertenecer a la organización del tablero; 404 si no existe, 403 si
 - Errores: 400 falta prompt/catálogo · 403 organización fuera de alcance o asistente apagado · 422 `TABLERO_VACIO` · 429 cupo · 502 `TABLERO_RARO` · 503 sin llave o `AGENT_ENABLED` apagado.
 - Límites: 5 tableros, 60 widgets por tablero, 300 sensores en el prompt, catálogo ≤ 60 KB.
 
+### Reorganizar un tablero existente — 2026-12-07
+
+`POST /api/ai/dashboard-restructure` — sesión + `dashboards·edit`. No guarda nada; el front aplica con `PUT /dashboards/layout` e `import`.
+
+- Cuerpo: `{ prompt (≤2000), organization_id, widgets: [{ id, type, name, w, h }] (≤200), themes: [{id,label}] }`.
+- Respuesta: `items: { items: [{ id, w, h } | { new: 'separator'|'banner'|'text', name, w, h }], theme, tint, summary, dropped, restored, elapsed_ms }`. Siempre incluye todos los ids enviados, una vez.
+- Errores: como `dashboard-draft` (400 · 403 · 429 · 502 `TABLERO_RARO` · 503).
+
+### Proveedores del asistente
+
+`groq`, `openai`, `ollama` (formato OpenAI por `fetch`) y **`anthropic`** (SDK oficial, llave `sk-ant-…`, modelo p. ej. `claude-opus-5-5`).
+
 ## Secciones de tablero (`dashboard_sections.js`) — Fase 4
 
 | Método | Ruta | Body / query | Respuesta |
