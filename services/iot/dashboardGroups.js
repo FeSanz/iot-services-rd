@@ -39,6 +39,64 @@ router.get('/dashboardsGroup/resolve', authenticateToken, async (req, res) => {
     }
 });
 
+/**
+ * Vista previa de tableros (2026-12-07) para la página «Tableros»: solo el acomodo, sin datos de sensores.
+ * GET /dashboardsGroup/previews?ids=30,32 → [{ id, style, sections, total, widgets: [{ t, x, y, w, h, c, i, bg }] }]
+ * Solo la vista principal (sin sección), máximo 60 widgets por tablero; lo que el usuario no puede ver no viene.
+ */
+router.get('/dashboardsGroup/previews', authenticateToken, async (req, res) => {
+    const userId = req.user?.user_id || req.user?.userId;
+    const ids = [...new Set(String(req.query.ids || '').split(',').map(k => k.trim()).filter(k => /^\d{1,9}$/.test(k)).map(Number))].slice(0, 100);
+    if (!userId || !ids.length) return res.json({ errorsExistFlag: false, items: [] });
+    try {
+        const g = await pool.query(
+            `SELECT g.dashboard_group_id, g.settings->'style' AS style
+               FROM mes_dashboards_group g
+              WHERE g.dashboard_group_id = ANY($1::int[])
+                AND EXISTS (SELECT 1 FROM mes_users_org uo WHERE uo.user_id = $2 AND uo.organization_id = g.organization_id)`,
+            [ids, userId]);
+        const groups = await visibleGroups(req, g.rows);
+        const ok = groups.map(x => x.dashboard_group_id);
+        if (!ok.length) return res.json({ errorsExistFlag: false, items: [] });
+        const [w, s] = await Promise.all([
+            pool.query(
+                `SELECT dashboard_group_id AS g, section_id, index AS i, col_size AS c,
+                        parameters->>'widgetType' AS t, parameters->'layout' AS l,
+                        COALESCE(parameters->>'bgColor', parameters->>'background') AS bg
+                   FROM mes_dashboards WHERE dashboard_group_id = ANY($1::int[])
+                  ORDER BY dashboard_group_id, index, dashboard_id`, [ok]),
+            pool.query(`SELECT dashboard_group_id AS g, count(*)::int AS n FROM mes_dashboard_sections
+                         WHERE dashboard_group_id = ANY($1::int[]) GROUP BY dashboard_group_id`, [ok]),
+        ]);
+        const pick = (st) => {
+            if (!st || typeof st !== 'object') return null;
+            const o = {};
+            for (const k of ['pageBg', 'bg', 'radius', 'textColor', 'pageAccent', 'pageAccent2', 'headerBg']) if (st[k] != null) o[k] = st[k];
+            return o;
+        };
+        const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : undefined);
+        const items = groups.map(x => {
+            const all = w.rows.filter(r => r.g === x.dashboard_group_id);
+            const main = all.filter(r => r.section_id == null);
+            return {
+                id: x.dashboard_group_id,
+                style: pick(x.style),
+                sections: s.rows.find(r => r.g === x.dashboard_group_id)?.n || 0,
+                total: all.length,
+                widgets: main.slice(0, 60).map(r => {
+                    const l = r.l && typeof r.l === 'object' ? r.l : {};
+                    return { t: r.t || null, x: num(l.x), y: num(l.y), w: num(l.w), h: num(l.h), c: num(r.c), i: r.i ?? 0,
+                        bg: typeof r.bg === 'string' && /^#[0-9a-f]{3,8}$/i.test(r.bg) ? r.bg : undefined };
+                }),
+            };
+        });
+        res.json({ errorsExistFlag: false, items });
+    } catch (error) {
+        console.error('Error en vista previa de tableros:', error.message);
+        res.status(500).json({ errorsExistFlag: true, message: 'Error al consultar la vista previa' });
+    }
+});
+
 router.get('/dashboardsGroup/byOrganizations', authenticateToken, async (req, res) => {
     const orgParam = req.query.organizations;
 

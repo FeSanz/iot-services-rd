@@ -549,5 +549,10 @@ Revertir un tablero: Configuración del tablero → respaldos → restaurar (reg
 
 - 2026-12-07 · Datos de prueba: por la app se crearon los tableros 36 y 37 («PRUEBA REORG (borrar)», 4 widgets de contenido, organización 15), se reorganizaron/deshicieron (`PUT /dashboards/layout`, `import`, `DELETE /dashboards/:id`) y se borraron por la app. Lectura de comprobación: `SELECT dashboard_group_id FROM mes_dashboards_group WHERE dashboard_group_id >= 35` → 0 filas. Sin DDL. Lectura: restricciones de `mes_ai_credentials` (`pg_constraint`) → sin CHECK sobre `provider`; `anthropic` no necesita cambio de esquema.
 
+## 2026-12-07 — Vista previa de tableros (solo lecturas)
+
+- Lecturas: columnas de `mes_dashboards` (`information_schema.columns`); conteo de widgets por tablero; `parameters` de algunos widgets del tablero 30; llaves de `mes_dashboards_group.settings` y `settings->'style'`/`appearance` de los tableros 22, 30 y 32. Para decidir qué devuelve `GET /dashboardsGroup/previews`.
+- Sin DDL ni cambios de datos.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

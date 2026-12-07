@@ -229,6 +229,7 @@ Hasta **5 enlaces por tablero**, cada uno con su nombre y sus permisos.
 | Método | Ruta | Sesión | Qué hace |
 |---|---|---|---|
 | GET | `/session/me` | sí | `{ items }` igual que `/login` (sin token nuevo), con el rol, permisos, tableros y organizaciones de ahora; 401 si la cuenta fue borrada o desactivada |
+| GET | `/dashboardsGroup/previews?ids=30,32` | sí | `{ items: [{ id, style, sections, total, widgets: [{ t, x, y, w, h, c, i, bg }] }] }`: acomodo de la vista principal sin datos (máx. 100 tableros, 60 widgets c/u; lo ajeno no viene) |
 | GET | `/dashboardsGroup/resolve?keys=31,t3140989a1` | sí | `{ items: [{ id, public_id }] }` de los tableros visibles para el usuario (máx. 50 claves; lo ajeno o inexistente no viene) |
 | GET | `/dashboardsGroup/:id/shares` | sí (dashboards·view) | `{ items: [{ token, name, enabled, options, created_date }], max, defaults }` |
 | POST | `/dashboardsGroup/:id/shares` | sí (dashboards·edit) | body `{ name?, options? }` → `{ share }`; 409 si ya hay 5 |
