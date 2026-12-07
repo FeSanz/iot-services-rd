@@ -1,0 +1,1 @@
+{ "name": "node-domexception", "version": "1.0.0-native", "main": "index.js", "license": "MIT", "description": "Sustituto local: Node >= 18 ya trae DOMException" }

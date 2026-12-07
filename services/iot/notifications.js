@@ -2,7 +2,9 @@ const express = require('express');
 const router = express.Router();
 const authenticateToken = require('../../middleware/authenticateToken');
 const pool = require('../../database/pool');
-const admin = require("firebase-admin");
+// API modular: firebase-admin 14 quitó el objeto global con credential y messaging(). 2026-12-06
+const { initializeApp, cert } = require("firebase-admin/app");
+const { getMessaging } = require("firebase-admin/messaging");
 
 const serviceAccount = {
     type: process.env.FIREBASE_TYPE,
@@ -15,8 +17,8 @@ const serviceAccount = {
     token_uri: process.env.FIREBASE_TOKEN_URI,
 };
 
-admin.initializeApp({
-    credential: admin.credential.cert(serviceAccount),
+initializeApp({
+    credential: cert(serviceAccount),
 });
 async function sendNotification(organization, title, alert_id, body) {
     try {
@@ -62,7 +64,7 @@ async function sendNotification(organization, title, alert_id, body) {
             };
 
             try {
-                await admin.messaging().send(message);
+                await getMessaging().send(message);
                 successCount++;
             } catch (err) {
                 console.error('Error enviando a token:', token, err.code);
@@ -152,33 +154,45 @@ router.post('/registerPushToken', authenticateToken, async (req, res) => {
     }
 });
 
-router.post('/customNotification', async (req, res) => {
+// Notificación de prueba (2026-12-06). Antes no pedía sesión y fallaba siempre (usaba una variable inexistente).
+// Sin `token`: se manda a los teléfonos registrados del propio usuario (cualquiera con sesión puede probar los suyos).
+// Con `token`: solo un Super Administrador.
+router.post('/customNotification', authenticateToken, async (req, res) => {
     try {
-        const { token, title, body } = req.body;
-
-        if (!token || !title || !body) {
-            return res.status(400).json({ existError: true, message: 'token, title y body son requeridos' });
+        const title = String(req.body?.title || '').trim().slice(0, 100);
+        const body = String(req.body?.body || '').trim().slice(0, 300);
+        const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+        if (!title || !body) {
+            return res.status(400).json({ errorsExistFlag: true, message: 'title y body son requeridos' });
         }
-        const message = {
-            notification: { title, body },
-            data: {
-                route: "/alerts",
-                alertId: String(failure_id)
-            },
-            token
-        };
-
-        const response = await admin.messaging().send(message);
-
-        res.status(201).json({
-            existError: false,
-            message: 'Notificación enviada al dispositivo',
-            firebaseResponse: response
-        });
-
+        let tokens;
+        if (token) {
+            if (req.user.role !== 'SuperAdmin') {
+                return res.status(403).json({ errorsExistFlag: true, message: 'Solo un Super Administrador puede enviar a otro dispositivo' });
+            }
+            tokens = [token];
+        } else {
+            const r = await pool.query('SELECT DISTINCT token FROM mes_user_push_tokens WHERE user_id = $1', [req.user.user_id]);
+            tokens = r.rows.map(x => x.token);
+            if (!tokens.length) {
+                return res.status(404).json({ errorsExistFlag: true, message: 'No tienes teléfonos registrados. Abre la app en tu teléfono y acepta las notificaciones.' });
+            }
+        }
+        let sent = 0, failed = 0;
+        for (const t of tokens) {
+            try {
+                await getMessaging().send({ notification: { title, body }, data: { route: '/alerts' }, token: t });
+                sent++;
+            } catch (err) {
+                failed++;
+                console.error('Notificación de prueba: fallo', err.code);
+            }
+        }
+        if (!sent) return res.status(502).json({ errorsExistFlag: true, message: 'No se pudo entregar a ningún dispositivo', sent, failed });
+        res.status(201).json({ errorsExistFlag: false, message: 'Notificación enviada', sent, failed });
     } catch (error) {
         console.error('Error al enviar notificación', error);
-        res.status(500).json({ error: 'Error al enviar notificación' });
+        res.status(500).json({ errorsExistFlag: true, message: 'Error al enviar notificación' });
     }
 });
 
