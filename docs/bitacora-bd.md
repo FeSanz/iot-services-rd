@@ -479,5 +479,19 @@ Quitar la restricción no borra datos (la tabla tenía 1 fila). Al probar se cre
 - Prueba de `GET /admin/usage` contra la BD: 1,21 GB en total; `mes_sensor_data` ≈ 3,28 M filas, 1,2 GB con índices (≈ 366 B por lectura; 507 MB de datos + 692 MB de índices).
 - Sin escrituras ni DDL.
 
+## 2026-12-06 — Eventos: notificación en la app
+
+### LECTURA
+- `mes_event_rules` (id, organización, nombre, `actions`) y conteo de disparos en `mes_event_logs` (24 h y 7 días); columnas de `mes_event_logs`; nombre de sensor y máquina de una condición.
+
+### DATOS — `mes_event_rules.actions.sendPush = true` en las 3 reglas existentes
+```sql
+update mes_event_rules
+set actions = jsonb_set(coalesce(actions::jsonb,'{}'::jsonb), '{sendPush}', 'true'::jsonb)
+where coalesce(actions::jsonb->>'sendPush','') <> 'true';
+```
+Filas: 1 («1», org 12), 2 («Temperatura alta», org 15), 3 («Prueba: alarma prolongada en Línea 1», org 15). Sin cambio de esquema: es una clave nueva dentro del JSON.
+Revertir: `update mes_event_rules set actions = actions::jsonb - 'sendPush' where event_id in (1,2,3);`
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

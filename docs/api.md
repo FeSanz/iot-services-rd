@@ -250,6 +250,8 @@ Hasta **5 enlaces por tablero**, cada uno con su nombre y sus permisos.
 | POST | `/customNotification` — notificación de prueba; requiere sesión. `{ title, body }` la manda a los teléfonos del propio usuario; con `token` (otro dispositivo) solo Super Administrador. Responde `{ sent, failed }` |
 
 ## Eventos (WIP) — `events.js`, `handlers/rule_engine.js`
+`actions` de la regla: `sendEmail` (+ `emailList`, asunto, cuerpo), `sendRecoveryEmail`, `repeat` y `sendPush` (notificación en la app al dispararse, repetir y resolverse; abre `/events`).
+
 GET/POST `/events/rules`, GET/PUT/DELETE `/events/rules/:event_id`, PATCH `.../status`, POST `.../duplicate`, GET `/events/history`, `/events/rules/:event_id/history`. El rule engine se ejecuta tras cada inserción de dato.
 
 ## ERP / Fusion — `services/fusion/*`

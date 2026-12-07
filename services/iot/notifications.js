@@ -20,76 +20,63 @@ const serviceAccount = {
 initializeApp({
     credential: cert(serviceAccount),
 });
-async function sendNotification(organization, title, alert_id, body) {
+/**
+ * Push a los usuarios de la organización que tienen el área «Eventos» en su rol.
+ * `data` viaja a la app (route = pantalla que abre al tocarla); `tag` hace que un aviso nuevo reemplace al anterior.
+ * Los tokens que Firebase da por inválidos se borran. Devuelve cuántos se entregaron.
+ */
+async function sendPushToOrg(organization, { title, body, data = {}, tag, channelId } = {}) {
     try {
-        if (!organization || !title || !body || !alert_id) {
-            return;
-        }
-
-        // Obtener tokens de todos los usuarios de esas organizaciones
-        // Solo quienes tienen el área «Eventos» en su rol (andón, administradores…); antes iba a toda la organización
+        if (!organization || !title || !body) return { sent: 0, failed: 0 };
         const { alertRecipients } = require('../email/mailer');
         const userIds = (await alertRecipients(organization)).map(u => u.user_id);
-        if (userIds.length === 0) return;
-        const tokensRes = await pool.query(`
-            SELECT DISTINCT ut.token
-            FROM mes_user_push_tokens ut
-            WHERE ut.user_id = ANY($1::int[])
-        `, [userIds]);
-
+        if (userIds.length === 0) return { sent: 0, failed: 0 };
+        const tokensRes = await pool.query(
+            'SELECT DISTINCT ut.token FROM mes_user_push_tokens ut WHERE ut.user_id = ANY($1::int[])', [userIds]);
         const tokens = tokensRes.rows.map(r => r.token);
+        if (tokens.length === 0) return { sent: 0, failed: 0 };
 
-        if (tokens.length === 0) {
-            return;
-        }
+        const strData = {};
+        for (const [k, v] of Object.entries(data)) if (v !== undefined && v !== null) strData[k] = String(v);
+        const androidNotification = {};
+        if (tag) androidNotification.tag = tag;
+        if (channelId) androidNotification.channelId = channelId;
 
         const invalidTokens = [];
-        let successCount = 0;
-        let failureCount = 0;
-
+        let sent = 0, failed = 0;
         for (const token of tokens) {
-            const message = {
-                notification: { title, body },
-                data: {
-                    route: "/alerts",
-                    alertId: String(alert_id)
-                },
-                token,
-                android: {
-                    notification: {
-                        tag: `alert_${alert_id}`, // 🔑 CLAVE: Mismo tag para actualizar
-                        channelId: "alerts_channel"
-                    }
-                }
-            };
-
+            const message = { notification: { title, body }, data: strData, token };
+            if (Object.keys(androidNotification).length) message.android = { notification: androidNotification };
             try {
                 await getMessaging().send(message);
-                successCount++;
+                sent++;
             } catch (err) {
-                console.error('Error enviando a token:', token, err.code);
-                failureCount++;
-
-                if (
-                    err.code === 'messaging/invalid-argument' ||
-                    err.code === 'messaging/registration-token-not-registered'
-                ) {
+                failed++;
+                console.error('Error enviando push:', err.code);
+                if (err.code === 'messaging/invalid-argument' || err.code === 'messaging/registration-token-not-registered') {
                     invalidTokens.push(token);
                 }
             }
         }
-
-        // Limpieza en la DB
         if (invalidTokens.length > 0) {
-            await pool.query(
-                `DELETE FROM mes_user_push_tokens WHERE token = ANY($1::text[])`,
-                [invalidTokens]
-            );
+            await pool.query('DELETE FROM mes_user_push_tokens WHERE token = ANY($1::text[])', [invalidTokens]);
         }
-
+        return { sent, failed };
     } catch (error) {
         console.error('Error al enviar notificación', error);
+        return { sent: 0, failed: 0 };
     }
+}
+
+/** Aviso de paro (alertas): abre /alerts. */
+async function sendNotification(organization, title, alert_id, body) {
+    if (!organization || !title || !body || !alert_id) return;
+    await sendPushToOrg(organization, {
+        title, body,
+        data: { route: '/alerts', alertId: alert_id },
+        tag: `alert_${alert_id}`, // mismo tag: el aviso nuevo reemplaza al anterior
+        channelId: 'alerts_channel',
+    });
 }
 
 router.post('/registerPushToken', authenticateToken, async (req, res) => {
@@ -198,3 +185,4 @@ router.post('/customNotification', authenticateToken, async (req, res) => {
 
 module.exports = router;
 module.exports.sendNotification = sendNotification
+module.exports.sendPushToOrg = sendPushToOrg
