@@ -8,6 +8,10 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-07 — Tablas del asistente aplicadas
+
+- **SQL: YA APLICADO en Render** (aditivo): `mes_ai_credentials`, `mes_ai_audit`, `mes_ai_report_schedules`. Detalle en `bitacora-bd.md`.
+
 ## 2026-12-07 — Tableros a partir de una descripción (asistente)
 
 - `POST /ai/dashboard-draft` (`services/ai/tablero.js`, `router.js`): el modelo propone un **borrador** de tablero en JSON; el servidor lo valida y lo devuelve. No escribe nada: el tablero se crea después con `POST /dashboardsGroup` + `/import`.

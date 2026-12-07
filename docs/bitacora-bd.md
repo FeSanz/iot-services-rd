@@ -540,5 +540,12 @@ Revertir un tablero: Configuración del tablero → respaldos → restaurar (reg
 - Sin DDL.
 - Datos de prueba: se crearon por la app los tableros 33 y 34 («PRUEBA IA (borrar)», 11 widgets cada uno, organización 15) y se borraron por la app (`DELETE /dashboardsGroup/:id`). Comprobado: 0 tableros y 0 widgets con id de tablero > 32.
 
+## 2026-12-07 — Tablas del asistente de IA (DDL aditivo, aplicado)
+
+- Lectura previa: no había tablas `mes_ai%`, ni vistas `v_%`, ni el rol `condor_ai_ro`; `mes_companies` existe.
+- DDL aplicado en una transacción, tal cual `assets/db/ai_credentials.sql`, `ai_audit.sql` y `ai_report_schedules.sql`, **sin** sus líneas `REVOKE … FROM condor_ai_ro` (el rol no existe; al crearlo no tendrá permisos sobre estas tablas mientras no se le den).
+- Resultado: `mes_ai_credentials` (14 columnas), `mes_ai_audit` (10), `mes_ai_report_schedules` (12), con sus índices. Las tres vacías.
+- No aplicado: `vistas_bot.sql` (8 vistas), el rol de solo lectura ni `ai_flag.sql` (dato por compañía; lo pone la pantalla al encender el asistente).
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

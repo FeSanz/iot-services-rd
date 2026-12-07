@@ -15,7 +15,7 @@ Cosas anotadas para resolver después. Al cerrar una, se quita de aquí y se reg
 
 ## Asistente de IA sin instalar en esta base (anotado 2026-12-07)
 
-- Falta la tabla `mes_ai_credentials` (y el resto de `assets/db/ai_*.sql`, `vistas_bot.sql`), y en el entorno `AGENT_ENABLED=true` y `AI_CRED_MASTER_KEY`.
+- Tablas `mes_ai_credentials`, `mes_ai_audit` y `mes_ai_report_schedules` aplicadas el 2026-12-07. Faltan en Render `AGENT_ENABLED=true` y `AI_CRED_MASTER_KEY`; y, solo para el chat, `vistas_bot.sql` y el rol de solo lectura (`AI_DATABASE_URL`).
 - Sin eso no aparece «Crear con IA» ni el chat. Después: encender el asistente para la compañía y guardar la llave del proveedor (pantalla de SuperAdmin).
 - «Crear con IA» solo se probó con un modelo simulado; falta una prueba con un proveedor real.
 
