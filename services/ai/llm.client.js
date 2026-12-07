@@ -108,11 +108,44 @@ function porEstado(estado) {
     return 'LLM_RARO';
 }
 
+async function chatAnthropic({ baseUrl, apiKey, model, messages, tools, maxTokens, signal }) {
+    const { url } = await validarUrlDeProveedor(baseUrl);
+    const anthropic = require('./llm.anthropic');
+    const { Anthropic } = anthropic;
+    let r;
+    try {
+        r = await anthropic.chat({ url, apiKey, model, messages, tools, maxTokens, signal });
+    } catch (e) {
+        // De lo mas especifico a lo mas general, con las clases del SDK.
+        if (e instanceof Anthropic.APIConnectionTimeoutError || e instanceof Anthropic.APIUserAbortError) {
+            throw falloDelProveedor('LLM_MUDO', `Claude no contesto a tiempo: ${e.message}`);
+        }
+        if (e instanceof Anthropic.APIConnectionError) {
+            throw falloDelProveedor('LLM_CAIDO', `No se pudo hablar con Anthropic: ${e.message}`);
+        }
+        if (e instanceof Anthropic.RateLimitError) {
+            throw falloDelProveedor('LLM_CUPO', `Anthropic respondio 429: ${e.message}`);
+        }
+        if (e instanceof Anthropic.APIError) {
+            throw falloDelProveedor(porEstado(e.status || 500), `Anthropic respondio ${e.status}: ${String(e.message).slice(0, 300)}`);
+        }
+        throw e;
+    }
+    // Un filtro de seguridad declino la peticion (HTTP 200): no hay respuesta.
+    if (r.finishReason === 'refusal') {
+        throw falloDelProveedor('LLM_RARO', 'Claude declino la peticion (stop_reason: refusal)');
+    }
+    return r;
+}
+
 /**
  * Una vuelta de conversacion. Devuelve el message tal cual lo manda el
  * proveedor, para que el bucle del agente decida si hay tool_calls o texto.
  */
-async function chat({ baseUrl, apiKey, model, messages, tools, maxTokens, signal }) {
+async function chat({ provider, baseUrl, apiKey, model, messages, tools, maxTokens, signal }) {
+    // Claude no habla el formato OpenAI: va por su SDK (llm.anthropic.js), con
+    // la misma validacion de URL y los mismos cinco errores que el resto.
+    if (provider === 'anthropic') return chatAnthropic({ baseUrl, apiKey, model, messages, tools, maxTokens, signal });
     const cuerpo = {
         model,
         messages,

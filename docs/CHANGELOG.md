@@ -8,6 +8,25 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-07 — Proveedor Claude (Anthropic) y reorganizar tablero con IA
+
+- **Proveedor `anthropic`**: `services/ai/llm.anthropic.js` usa el SDK oficial (`@anthropic-ai/sdk`, dependencia nueva) y traduce mensajes y tools del formato interno. `llm.client.js` lo despacha por `provider`; `credentials.js` acepta llaves `sk-ant-…`. `agent.js`, `tablero.js` y `comentario.js` pasan `provider`. Sin `temperature`; `max_tokens` mínimo 16000; respaldo del servidor (`fallbacks`) en los modelos que lo admiten. Una negativa del modelo (`stop_reason: refusal`) se trata como respuesta rara.
+- **`POST /api/ai/dashboard-restructure`** (`tablero.js` → `proponerReestructura`): propone orden y tamaños para un tablero existente. No escribe nada. El modelo solo recibe `{id, tipo, nombre, w, h}`; no puede borrar ni inventar widgets (lo omitido vuelve al final, ids ajenos se descartan) y solo agrega `separator`/`banner`/`text` (máx. 20).
+- Sin cambios de BD. **Render**: el build debe instalar la dependencia nueva (`npm ci`/`npm install`).
+- No se probó contra la API real de ningún proveedor (solo validación con respuestas simuladas).
+
+## 2026-12-07 — Tablas del asistente aplicadas
+
+- **SQL: YA APLICADO en Render** (aditivo): `mes_ai_credentials`, `mes_ai_audit`, `mes_ai_report_schedules`. Detalle en `bitacora-bd.md`.
+
+## 2026-12-07 — Tableros a partir de una descripción (asistente)
+
+- `POST /ai/dashboard-draft` (`services/ai/tablero.js`, `router.js`): el modelo propone un **borrador** de tablero en JSON; el servidor lo valida y lo devuelve. No escribe nada: el tablero se crea después con `POST /dashboardsGroup` + `/import`.
+- Pide permiso `dashboards·edit`, asistente encendido y llave de la compañía. La organización se comprueba contra el alcance del token. Usa el mismo cupo y la misma bitácora (`mes_ai_audit`) que el chat.
+- Al modelo solo le llegan nombres de máquinas y sensores de esa organización. Tipos permitidos por lista blanca (sin control, SCADA, mapa ni imagen); sensores y máquinas fuera de la lista se descartan; parámetros validados contra el catálogo; textos sin `<` `>`; enlaces solo `http(s)`.
+- `POST /dashboardsGroup`: ahora rechaza (403) una organización que no sea del usuario. Antes aceptaba cualquier id.
+- Probado con un modelo simulado: en esta base el asistente no está instalado (falta `mes_ai_credentials`, `AGENT_ENABLED` y `AI_CRED_MASTER_KEY`). Ver `pendientes.md`.
+
 ## 2026-12-07 — Tableros existentes al formato nuevo (solo datos)
 
 - Los 14 tableros pasaron a `version = 2`, sin borde en los widgets, con acomodo compacto y, donde ayudaba, banner y separadores. Respaldo por tablero en `mes_dashboard_backups` (ids 3–16). Detalle y cómo revertir en `docs/bitacora-bd.md`. Sin cambios de código ni de esquema.

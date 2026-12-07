@@ -125,6 +125,13 @@ router.post('/dashboardsGroup', authenticateToken, requirePermission('dashboards
     const { group_name, description, created_by, organization_id } = req.body;
 
     try {
+        // La organización tiene que ser del usuario: antes se aceptaba cualquier id.
+        const mine = await pool.query(
+            'SELECT 1 FROM mes_users_org WHERE user_id = $1 AND organization_id = $2',
+            [req.user?.user_id, Number(organization_id) || 0]);
+        if (mine.rowCount === 0) {
+            return res.status(403).json({ errorsExistFlag: true, error: 'Organización fuera de tu alcance', message: 'Organización fuera de tu alcance' });
+        }
         // Obtener el último índice actual
         const maxResult = await pool.query(
             `SELECT COALESCE(MAX(index), 0) + 1 AS next_index

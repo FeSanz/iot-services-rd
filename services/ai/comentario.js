@@ -368,6 +368,7 @@ async function redactarComentario({ empresa, desde, hasta, datos, credencial }) 
     const empezo = Date.now();
     try {
         const r = await llm.chat({
+            provider: credencial.provider,
             baseUrl: credencial.baseUrl,
             apiKey: credencial.apiKey,
             model: credencial.model,

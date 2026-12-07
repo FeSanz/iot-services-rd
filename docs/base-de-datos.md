@@ -56,3 +56,10 @@ Esquema de referencia en `assets/db/tables.sql` (no se aplica solo). Índices en
 - `mes_dashboards_group.settings JSONB NOT NULL DEFAULT '{}'` (estilo del tablero: `{ appearance, style }`) — **aplicada 2026-12-03** (en `indices.sql`).
 - Tabla `mes_assets` (imágenes de widgets, BYTEA, clave pública aleatoria) — **creada 2026-12-03** (en `indices.sql` y `tables.sql`).
 - `indices.sql` contiene `ALTER TABLE mes_dashboards ADD COLUMN border_flag` (ya aplicado) y el `setval` de la secuencia de `mes_sensor_data`.
+
+## Asistente de IA — aplicado 2026-12-07
+
+- `mes_ai_credentials`: llave del proveedor por compañía, cifrada (AES-256-GCM); única por `(company_id, provider)`.
+- `mes_ai_audit`: un renglón por turno del asistente (pregunta, respuesta, herramientas, tokens, tiempo).
+- `mes_ai_report_schedules`: reportes programados por compañía.
+- Faltan para el chat: las 8 vistas de `assets/db/vistas_bot.sql` y el rol de solo lectura (`AI_DATABASE_URL`). «Crear con IA» no las usa.

@@ -534,5 +534,20 @@ Revertir un tablero: Configuración del tablero → respaldos → restaurar (reg
 `delete from mes_dashboards where created_by = 'reorganizar-2026-12-07' and dashboard_group_id = <id>;` y
 `update mes_dashboards_group set settings = (select payload->'settings' from mes_dashboard_backups where backup_id = <n>) where dashboard_group_id = <id>;`
 
+## 2026-12-07 — Tableros con el asistente (lecturas y prueba)
+
+- Lecturas: ejemplo de `parameters` por tipo (tableros 31 y 32), `settings` de 31 y 32, `column_default` de `mes_dashboards_group.version`, máquinas y sensores de la organización 15, `mes_settings` con `AI_FLAG` (sin filas). `mes_ai_credentials` **no existe** en esta base.
+- Sin DDL.
+- Datos de prueba: se crearon por la app los tableros 33 y 34 («PRUEBA IA (borrar)», 11 widgets cada uno, organización 15) y se borraron por la app (`DELETE /dashboardsGroup/:id`). Comprobado: 0 tableros y 0 widgets con id de tablero > 32.
+
+## 2026-12-07 — Tablas del asistente de IA (DDL aditivo, aplicado)
+
+- Lectura previa: no había tablas `mes_ai%`, ni vistas `v_%`, ni el rol `condor_ai_ro`; `mes_companies` existe.
+- DDL aplicado en una transacción, tal cual `assets/db/ai_credentials.sql`, `ai_audit.sql` y `ai_report_schedules.sql`, **sin** sus líneas `REVOKE … FROM condor_ai_ro` (el rol no existe; al crearlo no tendrá permisos sobre estas tablas mientras no se le den).
+- Resultado: `mes_ai_credentials` (14 columnas), `mes_ai_audit` (10), `mes_ai_report_schedules` (12), con sus índices. Las tres vacías.
+- No aplicado: `vistas_bot.sql` (8 vistas), el rol de solo lectura ni `ai_flag.sql` (dato por compañía; lo pone la pantalla al encender el asistente).
+
+- 2026-12-07 · Datos de prueba: por la app se crearon los tableros 36 y 37 («PRUEBA REORG (borrar)», 4 widgets de contenido, organización 15), se reorganizaron/deshicieron (`PUT /dashboards/layout`, `import`, `DELETE /dashboards/:id`) y se borraron por la app. Lectura de comprobación: `SELECT dashboard_group_id FROM mes_dashboards_group WHERE dashboard_group_id >= 35` → 0 filas. Sin DDL. Lectura: restricciones de `mes_ai_credentials` (`pg_constraint`) → sin CHECK sobre `provider`; `anthropic` no necesita cambio de esquema.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

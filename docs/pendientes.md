@@ -13,6 +13,14 @@ Cosas anotadas para resolver después. Al cerrar una, se quita de aquí y se reg
 - Lo imprime `google-auth-library` (dependencia de `firebase-admin` 14) al crear la credencial. No afecta el envío de notificaciones.
 - Se quita solo cuando `firebase-admin` deje de usar ese método; revisar al actualizarlo.
 
+## Asistente de IA sin instalar en esta base (anotado 2026-12-07)
+
+- Tablas `mes_ai_credentials`, `mes_ai_audit` y `mes_ai_report_schedules` aplicadas el 2026-12-07. Faltan en Render `AGENT_ENABLED=true` y `AI_CRED_MASTER_KEY`; y, solo para el chat, `vistas_bot.sql` y el rol de solo lectura (`AI_DATABASE_URL`).
+- 2026-12-07: `AGENT_ENABLED` y `AI_CRED_MASTER_KEY` ya están en Render. Copia de la llave maestra: en el `.env` local del backend (no se sube a git) y en el panel de Render; conviene una tercera copia en un gestor de contraseñas.
+- Sin eso no aparece «Crear con IA» ni el chat. Después: encender el asistente para la compañía y guardar la llave del proveedor (pantalla de SuperAdmin).
+- «Crear con IA» y «Reorganizar con IA» solo se probaron con un modelo simulado; falta una prueba con un proveedor real (incluido `anthropic`).
+- Render: confirmar que el build instala `@anthropic-ai/sdk` (dependencia nueva del 2026-12-07).
+
 ## Resuelto
 
 - 2026-12-06 — Avisos de paquetes obsoletos de `exceljs` y `firebase-admin` (ver `CHANGELOG.md`).
