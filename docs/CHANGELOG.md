@@ -8,6 +8,22 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-07 — Tableros existentes al formato nuevo (solo datos)
+
+- Los 14 tableros pasaron a `version = 2`, sin borde en los widgets, con acomodo compacto y, donde ayudaba, banner y separadores. Respaldo por tablero en `mes_dashboard_backups` (ids 3–16). Detalle y cómo revertir en `docs/bitacora-bd.md`. Sin cambios de código ni de esquema.
+
+## 2026-12-07 — Sesión vigente sin volver a entrar
+
+- `GET /session/me` (sesión): devuelve lo mismo que `items` de `/login` (compañía, organizaciones, ajustes, rol, permisos, tableros, preferencias) leído en ese momento de la BD. Usuario borrado o desactivado → 401.
+- `/login` y `/session/me` comparten `sessionItems()` en `services/iot/auth.js`. Sin cambios de BD.
+
+## 2026-12-07 — Identificador público de tablero
+
+- **SQL: YA APLICADO en Render** (aditivo): `mes_dashboards_group.public_id TEXT NOT NULL DEFAULT ('t' || substr(md5(gen_random_uuid()::text), 1, 9))` + índice único `ux_dashboards_group_public_id`. Los 14 tableros existentes recibieron el suyo; los nuevos lo toman del valor por defecto. En `assets/db/indices.sql`.
+- `GET /dashboardsGroup/resolve?keys=…` (sesión): convierte id numérico ↔ `public_id`, solo de tableros que el usuario puede ver.
+- `GET /dashboardsGroup/byOrganizations` y `GET /dashboards/group/:groupId` devuelven `public_id`.
+- Las rutas siguen recibiendo el id numérico; el `public_id` es para la dirección que ve el usuario (`/dashboard/t3140989a1`).
+
 ## 2026-12-06 — Eventos: notificación en la app (push)
 
 - Los eventos ya mandaban correo (`actions.sendEmail`); ahora también push con `actions.sendPush`: al dispararse (`⚠️ <regla>` con máquina · sensor, valor y condición), en cada repetición y al resolverse (`✅ Resuelto: <regla>`).

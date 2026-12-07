@@ -52,6 +52,7 @@ Esquema de referencia en `assets/db/tables.sql` (no se aplica solo). Índices en
 
 - Tablas usadas por el código que **no** están en `tables.sql`: `mes_user_push_tokens`, `mes_campaigns`, `mes_verification_codes`, `mes_work_centers`, `mes_user_machines`. Antes de asumir su esquema, verificar contra la BD real. (`mes_resources` y `mes_kpis` están en `tables.sql` pero el código no las consulta directamente.)
 - `mes_organizations.dashboard_settings JSONB NOT NULL DEFAULT '{}'` (apariencia de dashboards) — **aplicada 2026-12-03** (en `indices.sql` y `tables.sql`).
+- `mes_dashboards_group.public_id TEXT NOT NULL` con valor por defecto (`t` + 9 hex) e índice único — identificador que se ve en la dirección del tablero en lugar del id — **aplicada 2026-12-07**.
 - `mes_dashboards_group.settings JSONB NOT NULL DEFAULT '{}'` (estilo del tablero: `{ appearance, style }`) — **aplicada 2026-12-03** (en `indices.sql`).
 - Tabla `mes_assets` (imágenes de widgets, BYTEA, clave pública aleatoria) — **creada 2026-12-03** (en `indices.sql` y `tables.sql`).
 - `indices.sql` contiene `ALTER TABLE mes_dashboards ADD COLUMN border_flag` (ya aplicado) y el `setval` de la secuencia de `mes_sensor_data`.

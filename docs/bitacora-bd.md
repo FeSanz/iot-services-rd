@@ -493,5 +493,46 @@ where coalesce(actions::jsonb->>'sendPush','') <> 'true';
 Filas: 1 («1», org 12), 2 («Temperatura alta», org 15), 3 («Prueba: alarma prolongada en Línea 1», org 15). Sin cambio de esquema: es una clave nueva dentro del JSON.
 Revertir: `update mes_event_rules set actions = actions::jsonb - 'sendPush' where event_id in (1,2,3);`
 
+## 2026-12-07 — Eventos: se quita la notificación de prueba
+
+### DATOS — se retira `sendPush` de las 3 reglas (a pedido del usuario, ya probado)
+```sql
+update mes_event_rules set actions = actions::jsonb - 'sendPush' where event_id in (1,2,3);
+```
+Filas: 1, 2 y 3 quedan sin la clave `sendPush` (no mandan notificación a la app). Correo y demás acciones sin cambio. Para activarla de nuevo: interruptor «Notificación en la app» en el editor del evento.
+
+## 2026-12-07 — Identificador público de tablero y pruebas de compartir
+
+### LECTURA
+- Columnas e índices de `mes_dashboards_group`; conteo (14 filas) y versión de PostgreSQL (16.14). `settings` del tablero 31 (revisión de contraste). Conteo de `mes_dashboard_shares` por tablero.
+
+### DDL (aditivo)
+```sql
+alter table mes_dashboards_group add column if not exists public_id text not null
+  default ('t' || substr(md5(gen_random_uuid()::text), 1, 9));
+create unique index if not exists ux_dashboards_group_public_id on mes_dashboards_group (public_id);
+```
+Las 14 filas existentes quedaron con su `public_id` (el valor por defecto se evalúa por fila). Revertir: `drop index ux_dashboards_group_public_id; alter table mes_dashboards_group drop column public_id;`
+
+### DATOS (prueba, sin rastro)
+- Enlace compartido «Enlace 1» creado y editado en el tablero 32 desde la interfaz de prueba, y borrado después:
+  `delete from mes_dashboard_shares where dashboard_group_id = 32 and name = 'Enlace 1' and created_date > now() - interval '15 minutes'` (1 fila).
+
+## 2026-12-07 — Todos los tableros al formato nuevo (sin borde, compactos)
+
+### LECTURA
+- `mes_dashboards_group` (versión, `settings`), `mes_dashboards` (tipo, layout, `col_size`, `border_flag`, máquinas de cada widget), `mes_machines` (nombres), `mes_users_org` (qué usuarios ven cada organización, para la sesión de prueba), columnas de `mes_dashboards` y `mes_dashboard_backups`.
+
+### DATOS (a pedido del usuario; sin cambio de esquema)
+Los 14 tableros, cada uno en una transacción y con respaldo previo en `mes_dashboard_backups` (`reason = 'reorganizar-2026-12-07'`, `backup_id` 3 a 16; el `payload` guarda versión, `settings` y todos los widgets):
+- `mes_dashboards_group`: `version = 2`; `settings.style.borderWidth = 0` (y en `styleDark` cuando existía), sin `borderColor`. Los que no tenían estilo (14, 15, 17, 18, 19, 22, 23, 25, 26) quedan con tarjeta suave (`radius 12`, sombra suave, `padding 8`) y `appearance = { theme: auto, headerStyle: none, titleAlign: left }`.
+- `mes_dashboards`: `border_flag = 'N'`, `parameters.layout` nuevo (más chico y acomodado por filas), `col_size` e `index` acordes, `updated_by = 'reorganizar-2026-12-07'`. 7, 14, 15, 17, 18, 19, 20, 22 y 23 se acomodaron a mano (medidores 2×5, gráficas a lo ancho, pares termómetro + gráfica, bloques por máquina en 20 y 22); 30 y 32 solo bajaron el alto de cada fila; 31 conserva su acomodo.
+- Widgets nuevos (`created_by = 'reorganizar-2026-12-07'`): 7 banners (14, 15, 18, 19, 20, 22, 23) y 16 separadores (7: 2, 18: 2, 20: 5, 22: 5, 23: 2; por sección o por máquina).
+- Ajuste posterior en el 20: en tres máquinas los dos números van apilados (4×3) junto a los medidores (2×6).
+
+Revertir un tablero: Configuración del tablero → respaldos → restaurar (regresa `parameters`, `col_size`, `index`, sección y versión), y además
+`delete from mes_dashboards where created_by = 'reorganizar-2026-12-07' and dashboard_group_id = <id>;` y
+`update mes_dashboards_group set settings = (select payload->'settings' from mes_dashboard_backups where backup_id = <n>) where dashboard_group_id = <id>;`
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
