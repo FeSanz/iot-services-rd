@@ -493,5 +493,13 @@ where coalesce(actions::jsonb->>'sendPush','') <> 'true';
 Filas: 1 («1», org 12), 2 («Temperatura alta», org 15), 3 («Prueba: alarma prolongada en Línea 1», org 15). Sin cambio de esquema: es una clave nueva dentro del JSON.
 Revertir: `update mes_event_rules set actions = actions::jsonb - 'sendPush' where event_id in (1,2,3);`
 
+## 2026-12-07 — Eventos: se quita la notificación de prueba
+
+### DATOS — se retira `sendPush` de las 3 reglas (a pedido del usuario, ya probado)
+```sql
+update mes_event_rules set actions = actions::jsonb - 'sendPush' where event_id in (1,2,3);
+```
+Filas: 1, 2 y 3 quedan sin la clave `sendPush` (no mandan notificación a la app). Correo y demás acciones sin cambio. Para activarla de nuevo: interruptor «Notificación en la app» en el editor del evento.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
