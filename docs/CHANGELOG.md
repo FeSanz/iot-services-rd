@@ -8,6 +8,12 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-07 — Vista previa de tableros
+
+- `GET /dashboardsGroup/previews?ids=30,32` (sesión): por tablero visible devuelve solo el acomodo de la vista principal (tipo, x, y, w, h, tamaño de columna, color de fondo del widget), el estilo del tablero (`pageBg`, `bg`, `radius`, `textColor`…), el total de widgets y de secciones. Sin datos de sensores; máx. 100 tableros y 60 widgets por tablero. Filtra por organizaciones del usuario y `visibleGroups` (permiso y alcance). `services/iot/dashboardGroups.js`.
+- Lo usa la página «Tableros» del frontend para dibujar un esquema de cada tablero en su tarjeta.
+- Sin DDL.
+
 ## 2026-12-07 — Proveedor Claude (Anthropic) y reorganizar tablero con IA
 
 - **Proveedor `anthropic`**: `services/ai/llm.anthropic.js` usa el SDK oficial (`@anthropic-ai/sdk`, dependencia nueva) y traduce mensajes y tools del formato interno. `llm.client.js` lo despacha por `provider`; `credentials.js` acepta llaves `sk-ant-…`. `agent.js`, `tablero.js` y `comentario.js` pasan `provider`. Sin `temperature`; `max_tokens` mínimo 16000; respaldo del servidor (`fallbacks`) en los modelos que lo admiten. Una negativa del modelo (`stop_reason: refusal`) se trata como respuesta rara.
