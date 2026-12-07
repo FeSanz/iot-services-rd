@@ -246,7 +246,8 @@ Hasta **5 enlaces por tablero**, cada uno con su nombre y sus permisos.
 | POST | `/alerts` |
 | PUT | `/alerts/settings/update`, `/alerts/:alertId/attend`, `/repair`, `/failure` · DELETE `/alerts/:alertId` |
 | CRUD | `/failuresByCompany/:companyId`, `/failuresByOrganizations`, `/failures`, `/failures/:failureId` |
-| POST | `/registerPushToken`, `/customNotification` (FCM) |
+| POST | `/registerPushToken` (FCM) |
+| POST | `/customNotification` — notificación de prueba; requiere sesión. `{ title, body }` la manda a los teléfonos del propio usuario; con `token` (otro dispositivo) solo Super Administrador. Responde `{ sent, failed }` |
 
 ## Eventos (WIP) — `events.js`, `handlers/rule_engine.js`
 GET/POST `/events/rules`, GET/PUT/DELETE `/events/rules/:event_id`, PATCH `.../status`, POST `.../duplicate`, GET `/events/history`, `/events/rules/:event_id/history`. El rule engine se ejecuta tras cada inserción de dato.

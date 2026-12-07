@@ -8,6 +8,11 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-06 — `/customNotification` arreglado y protegido
+
+- Antes no pedía sesión y siempre respondía 500 (usaba `failure_id`, que no existe).
+- Ahora requiere sesión. Sin `token` manda la prueba a los teléfonos registrados del propio usuario; con `token` solo un Super Administrador. Título ≤ 100 y cuerpo ≤ 300 caracteres. Respuesta con `errorsExistFlag`, `sent` y `failed`.
+
 ## 2026-12-06 — Dependencias: sin avisos de paquetes obsoletos
 
 - `firebase-admin` 13 → 14.5.1. `iot/notifications.js` usa la API modular (`firebase-admin/app`, `firebase-admin/messaging`); la v14 quitó `admin.credential` y `admin.messaging()`.
