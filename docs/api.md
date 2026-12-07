@@ -357,6 +357,15 @@ Ambos: JWT + pertenecer a la organización del tablero; 404 si no existe, 403 si
 
 > 2026-12-03: `settings` de `/dashboardsGroup/:id/settings` acepta también `view: { density, refreshSec, fit }` (valores en `sanitizeView`; `fit`: `screen` | `fixed`). Desde la misma fecha también `zoom` (50–150, múltiplo de 5; 100 = por defecto, no se guarda).
 
+## Tablero a partir de una descripción (`services/ai/tablero.js`) — 2026-12-07
+
+`POST /api/ai/dashboard-draft` — sesión + `dashboards·edit`. No guarda nada.
+
+- Cuerpo: `{ prompt (≤2000), organization_id, catalog: [...], themes: [{id,label}] }`. `catalog` sale del registro de widgets del front (`aiCatalog()`); el servidor solo se queda con los tipos permitidos.
+- Respuesta: `items: { dashboards: [{ name, description, theme, tint, widgets: [{ type, name, w, h, sensors:[id], machine, range, preset, params }] }], dropped, elapsed_ms }`.
+- Errores: 400 falta prompt/catálogo · 403 organización fuera de alcance o asistente apagado · 422 `TABLERO_VACIO` · 429 cupo · 502 `TABLERO_RARO` · 503 sin llave o `AGENT_ENABLED` apagado.
+- Límites: 5 tableros, 60 widgets por tablero, 300 sensores en el prompt, catálogo ≤ 60 KB.
+
 ## Secciones de tablero (`dashboard_sections.js`) — Fase 4
 
 | Método | Ruta | Body / query | Respuesta |

@@ -11,7 +11,9 @@ const express = require('express');
 const router = express.Router();
 const authenticateToken = require('../../middleware/authenticateToken');
 const pool = require('../../database/pool');
-const { resolveScope, scopeDeCompania } = require('./scope');
+const { resolveScope, scopeDeCompania, orgEnAlcance } = require('./scope');
+const { requirePermission } = require('../../middleware/permissions');
+const { proponerTableros } = require('./tablero');
 const {
     PROVEEDORES,
     guardarCredencial,
@@ -355,6 +357,71 @@ router.post('/ai/chat', authenticateToken, async (req, res) => {
         }));
     } catch (e) {
         responderError(res, e, 'POST /ai/chat');
+    }
+});
+
+// --- tablero a partir de una descripcion (2026-12-07) -----------------------
+//
+// Devuelve un BORRADOR. No escribe nada: el tablero lo crea despues el usuario
+// con POST /dashboardsGroup y /import, que ya piden su permiso. Por eso aqui
+// basta con el mismo permiso que pide crear uno a mano.
+//
+// La organizacion llega en el cuerpo y se COMPRUEBA contra el alcance del
+// token; de ella sale la compañia, y de la compañia la llave y el interruptor.
+router.post('/ai/dashboard-draft', authenticateToken, requirePermission('dashboards', 'edit'), async (req, res) => {
+    const empezo = Date.now();
+    try {
+        if (process.env.AGENT_ENABLED !== 'true') {
+            throw Object.assign(new Error('El asistente esta apagado (AGENT_ENABLED)'), { status: 503 });
+        }
+        const peticion = typeof req.body.prompt === 'string' ? req.body.prompt.trim() : '';
+        if (!peticion) throw Object.assign(new Error('Falta "prompt" en el cuerpo'), { status: 400 });
+        if (peticion.length > 2000) throw Object.assign(new Error('La descripcion es demasiado larga'), { status: 400 });
+
+        const scope = await contexto(req, { exigirSuperAdmin: false });
+        const organizationId = Number(req.body.organization_id);
+        if (!Number.isInteger(organizationId) || !orgEnAlcance(scope, organizationId)) {
+            throw Object.assign(new Error('Organizacion fuera de alcance'), { status: 403 });
+        }
+        const companyId = Number(Object.keys(scope.orgsPorCompania)
+            .find((c) => scope.orgsPorCompania[c].includes(organizationId)));
+
+        if (!(await asistenteEncendido(companyId))) {
+            throw Object.assign(new Error('El asistente no esta habilitado para tu compañia.'), { status: 403 });
+        }
+        const credencial = await obtenerCredencialActiva(companyId);
+
+        tomarLugar(companyId);
+        let r;
+        try {
+            r = await proponerTableros({
+                credencial,
+                organizationId,
+                peticion,
+                catalogo: req.body.catalog,
+                temas: req.body.themes,
+            });
+        } finally {
+            soltarLugar(companyId);
+        }
+
+        await registrarTurno({
+            userId: scope.userId,
+            companyId,
+            pregunta: `[tablero] ${peticion}`,
+            respuesta: r.dashboards.map((d) => `${d.name}: ${d.widgets.length} widgets`).join('; '),
+            herramientas: [{ nombre: 'tablero_borrador' }],
+            tokens: r.tokens,
+            ms: Date.now() - empezo,
+        });
+
+        res.status(200).json(envolver('OK', {
+            dashboards: r.dashboards,
+            dropped: r.dropped,
+            elapsed_ms: Date.now() - empezo,
+        }));
+    } catch (e) {
+        responderError(res, e, 'POST /ai/dashboard-draft');
     }
 });
 

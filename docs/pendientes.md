@@ -13,6 +13,12 @@ Cosas anotadas para resolver después. Al cerrar una, se quita de aquí y se reg
 - Lo imprime `google-auth-library` (dependencia de `firebase-admin` 14) al crear la credencial. No afecta el envío de notificaciones.
 - Se quita solo cuando `firebase-admin` deje de usar ese método; revisar al actualizarlo.
 
+## Asistente de IA sin instalar en esta base (anotado 2026-12-07)
+
+- Falta la tabla `mes_ai_credentials` (y el resto de `assets/db/ai_*.sql`, `vistas_bot.sql`), y en el entorno `AGENT_ENABLED=true` y `AI_CRED_MASTER_KEY`.
+- Sin eso no aparece «Crear con IA» ni el chat. Después: encender el asistente para la compañía y guardar la llave del proveedor (pantalla de SuperAdmin).
+- «Crear con IA» solo se probó con un modelo simulado; falta una prueba con un proveedor real.
+
 ## Resuelto
 
 - 2026-12-06 — Avisos de paquetes obsoletos de `exceljs` y `firebase-admin` (ver `CHANGELOG.md`).
