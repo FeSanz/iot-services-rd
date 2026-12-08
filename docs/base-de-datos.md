@@ -43,6 +43,11 @@ Esquema de referencia en `assets/db/tables.sql` (no se aplica solo). Índices en
 
 `mes_dashboard_shares`: `share_id uuid PK` (el token del enlace), `dashboard_group_id` (FK con borrado en cascada; índice `idx_dashboard_shares_group`), `name`, `enabled`, `options jsonb`, `created_by`, `created_date`, `updated_date`. Hasta 5 enlaces por tablero (lo limita la API).
 
+### Solicitudes de acceso (2026-12-08)
+
+- `mes_users.platform_role TEXT`: `'owner'` = equipo de la plataforma (aprueba altas, ve consumo global, MQTT libre). `NULL` en los demás.
+- `mes_access_requests`: `request_id`, `name`, `email`, `phone`, `company_name`, `organization_name`, `notes`, `status` (unconfirmed → pending → approved|rejected), `confirm_hash` (sha256), `confirm_expires_at`, `confirmed_at`, `reviewed_by`, `reviewed_at`, `review_note`, `company_id`/`organization_id`/`user_id` creados al aprobar, `ip`, `created_at`. Índices por `lower(email)` y `(status, created_at DESC)`.
+
 ## Índices relevantes
 
 - `idx_sensor_data_sensor (sensor_id)`.

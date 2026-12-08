@@ -8,6 +8,14 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-08 — Solicitudes de acceso y dueño de la plataforma
+
+- **SQL: YA APLICADO en Render** (aditivo, al final de `assets/db/indices.sql`): `mes_users.platform_role` y tabla `mes_access_requests` con índices por correo y estado. Usuarios 1 y 2 = `platform_role='owner'`.
+- `services/iot/access_requests.js`: `POST /public/access-requests` (honeypot, máx. 5 por 15 min por correo/IP, 409 si el correo ya existe), `POST /public/access-requests/confirm` (pasa a `pending`, correo + push a los dueños), y para la plataforma `GET /admin/access-requests(/count)`, `POST /admin/access-requests/:id/approve|reject`. Aprobar (una transacción, luego invitación): `mode: 'new'` crea compañía, organización y usuario SuperAdmin (`role_id` administrador, `must_reset`); `mode: 'join'` lo da de alta en organizaciones existentes de una sola compañía con el rol elegido (del sistema o de esa compañía, nunca Master; rol de texto Admin/Andon/Viewer, nunca SuperAdmin). `GET /admin/access-requests/targets` lista compañías, organizaciones y roles.
+- Plantillas `access_request_confirm`, `access_request_new`, `access_request_rejected` (`platform: true`: no aparecen ni se editan por compañía).
+- Endurecido para clientes nuevos: `POST /mqtt/publish` y la notificación libre con token solo para la plataforma; `GET /admin/usage` ya no manda tamaño total de la BD ni tablas a quien no es plataforma (solo `row_bytes`).
+- Archivos: `services/iot/access_requests.js`, `email_templates.js`, `usage.js`, `notifications.js`, `services/mqtt/mqtt_routes.js`, `lib/mail_templates.js`, `index.js`.
+
 ## 2026-12-08 — Organizaciones: coordenadas en admin; logo para tableros
 
 - `POST/PUT /admin/organizations(/:id)` aceptan `coordinates: { lat, lng } | null` (se guarda como texto «(lng,lat)», igual que Registros; fuera de rango → 400).

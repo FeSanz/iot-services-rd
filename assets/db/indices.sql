@@ -121,3 +121,29 @@ CREATE INDEX IF NOT EXISTS idx_password_resets_user ON mes_password_resets (user
 -- 2026-12-07: identificador público del tablero (lo que se ve en /dashboard/<public_id>)
 ALTER TABLE mes_dashboards_group ADD COLUMN IF NOT EXISTS public_id TEXT NOT NULL DEFAULT ('t' || substr(md5(gen_random_uuid()::text), 1, 9));
 CREATE UNIQUE INDEX IF NOT EXISTS ux_dashboards_group_public_id ON mes_dashboards_group (public_id);
+
+-- 2026-12-08: solicitudes de acceso (registro público con aprobación) y marca de plataforma
+ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS platform_role TEXT;  -- 'owner' = recibe y aprueba solicitudes de acceso
+CREATE TABLE IF NOT EXISTS mes_access_requests (
+    request_id         SERIAL PRIMARY KEY,
+    name               TEXT NOT NULL,
+    email              TEXT NOT NULL,
+    phone              TEXT,
+    company_name       TEXT NOT NULL,
+    organization_name  TEXT NOT NULL,
+    notes              TEXT,
+    status             TEXT NOT NULL DEFAULT 'unconfirmed',  -- unconfirmed | pending | approved | rejected
+    confirm_hash       TEXT,
+    confirm_expires_at TIMESTAMPTZ,
+    confirmed_at       TIMESTAMPTZ,
+    reviewed_by        INTEGER,
+    reviewed_at        TIMESTAMPTZ,
+    review_note        TEXT,
+    company_id         INTEGER,
+    organization_id    INTEGER,
+    user_id            INTEGER,
+    ip                 TEXT,
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS mes_access_requests_email_idx ON mes_access_requests (lower(email));
+CREATE INDEX IF NOT EXISTS mes_access_requests_status_idx ON mes_access_requests (status, created_at DESC);

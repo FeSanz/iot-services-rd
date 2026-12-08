@@ -154,8 +154,10 @@ router.post('/customNotification', authenticateToken, async (req, res) => {
         }
         let tokens;
         if (token) {
-            if (req.user.role !== 'SuperAdmin') {
-                return res.status(403).json({ errorsExistFlag: true, message: 'Solo un Super Administrador puede enviar a otro dispositivo' });
+            // 2026-12-08: solo la plataforma (un SuperAdmin de cliente no manda a teléfonos ajenos)
+            const { isPlatform } = require('./access_requests');
+            if (req.user.role !== 'SuperAdmin' || !(await isPlatform(req.user.user_id).catch(() => false))) {
+                return res.status(403).json({ errorsExistFlag: true, message: 'Solo el equipo de la plataforma puede enviar a otro dispositivo' });
             }
             tokens = [token];
         } else {

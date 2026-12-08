@@ -607,5 +607,15 @@ Revertir un tablero: Configuración del tablero → respaldos → restaurar (reg
 - Revertido: `UPDATE mes_organizations SET image = NULL, icon = NULL, coordinates = NULL WHERE organization_id = 15` (quedó como estaba: «Simulador», PROCESOS, sin coordenadas ni imagen).
 - Sin cambios de esquema.
 
+## 2026-12-08 — Solicitudes de acceso: esquema, dueños y pruebas (borradas)
+
+- Lecturas: columnas de `mes_users`, `mes_companies`, `mes_organizations`, `mes_users_org`, `mes_roles` (administrador = 1, master = 19).
+- DDL aplicado (aditivo, en `assets/db/indices.sql`): `ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS platform_role TEXT`; `CREATE TABLE IF NOT EXISTS mes_access_requests (...)`; índices `mes_access_requests_email_idx` (lower(email)) y `mes_access_requests_status_idx` (status, created_at DESC).
+- Datos: `UPDATE mes_users SET platform_role='owner' WHERE role_id=19 AND enabled_flag='Y'` → usuarios 1 y 2.
+- Pruebas desde el arnés (sin correo real, push simulado): solicitud #1 (borrada); solicitud #2 aprobada → compañía 5, organización 16 `PLANTA_NORTE`, usuario 25 y su enlace de invitación.
+- Prueba de «unir a existente» y «compañía propia»: solicitudes #3 y #4 insertadas directo como `pending` (correos `@example.com`). #3 unida a la organización 6 (compañía 3 «AO») con rol Visualizador → usuario 26; #4 compañía propia → compañía 6, organización 17, usuario 27. Lecturas: `mes_roles`, compañías y organizaciones de las compañías 3 y 4.
+- Borrado: `mes_password_resets`, `mes_users_org` y `mes_users` de 26 y 27; organización 17; compañía 6; solicitudes 3 y 4.
+- Borrado de pruebas: `mes_password_resets` del usuario 25, `mes_users_org` y `mes_users` 25, organización 16, compañía 5 y solicitud 2. `mes_access_requests` quedó vacía.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

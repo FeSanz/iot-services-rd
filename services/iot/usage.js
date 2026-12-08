@@ -9,6 +9,7 @@ const router = express.Router();
 const pool = require('../../database/pool');
 const authenticateToken = require('../../middleware/authenticateToken');
 const { requireRole, companyOf } = require('../../middleware/roles');
+const { isPlatform } = require('./access_requests');
 
 const TTL_MS = 30 * 60 * 1000;
 const MIN_REFRESH_MS = 60 * 1000;
@@ -142,8 +143,16 @@ async function compute(companyId) {
     };
 }
 
+// Tamaño total de la BD y tablas son datos de toda la plataforma: solo los ve el dueño (platform_role).
+function scoped(data, platform) {
+    if (platform || !data) return data;
+    const { database, ...rest } = data;
+    return { ...rest, database: { row_bytes: database.row_bytes } };
+}
+
 router.get('/admin/usage', authenticateToken, requireRole('SuperAdmin'), async (req, res) => {
     try {
+        const platform = await isPlatform(req.user.user_id);
         const companyId = await companyOf(req.user.user_id);
         if (!companyId) return res.status(404).json({ errorsExistFlag: true, message: 'Sin compañía' });
         let entry = cache.get(companyId);
@@ -158,10 +167,10 @@ router.get('/admin/usage', authenticateToken, requireRole('SuperAdmin'), async (
                 cache.set(companyId, entry);
             }
             const data = await entry.pending;
-            return res.json({ errorsExistFlag: false, cached: false, ...data });
+            return res.json({ errorsExistFlag: false, cached: false, ...scoped(data, platform) });
         }
-        if (!entry.data) { const data = await entry.pending; return res.json({ errorsExistFlag: false, cached: false, ...data }); }
-        res.json({ errorsExistFlag: false, cached: true, ...entry.data });
+        if (!entry.data) { const data = await entry.pending; return res.json({ errorsExistFlag: false, cached: false, ...scoped(data, platform) }); }
+        res.json({ errorsExistFlag: false, cached: true, ...scoped(entry.data, platform) });
     } catch (err) {
         console.error('[usage]', err.message);
         res.status(500).json({ errorsExistFlag: true, message: 'No se pudo calcular el consumo' });

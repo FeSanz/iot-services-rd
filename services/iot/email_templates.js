@@ -18,7 +18,7 @@ router.get('/email-templates', authenticateToken, requirePermission('users', 'ad
         const saved = new Map(r.rows.map(x => [x.key, x]));
         res.json({
             errorsExistFlag: false, smtp: smtpConfigured(),
-            items: KEYS.map(key => {
+            items: KEYS.filter(key => !DEFAULTS[key].platform).map(key => {
                 const t = mergeTemplate(key, saved.get(key));
                 return { key, name: t.name, subject: t.subject, title: t.title, body: t.body, button: t.button, accent: t.accent,
                     vars: DEFAULTS[key].vars, custom: saved.has(key), updated_at: saved.get(key)?.updated_at || null };
@@ -54,7 +54,7 @@ router.put('/email-templates/:key', authenticateToken, requirePermission('users'
 
 // Volver a la redacción de omisión
 router.delete('/email-templates/:key', authenticateToken, requirePermission('users', 'admin'), async (req, res) => {
-    if (!DEFAULTS[req.params.key]) return fail(res, 400, 'Plantilla desconocida');
+    if (!DEFAULTS[req.params.key] || DEFAULTS[req.params.key].platform) return fail(res, 400, 'Plantilla desconocida');
     try {
         await pool.query('DELETE FROM mes_email_templates WHERE company_id = $1 AND key = $2', [await companyOf(req.user.user_id), req.params.key]);
         res.json({ errorsExistFlag: false, message: 'Restaurada' });

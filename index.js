@@ -33,6 +33,7 @@ app.use('/api', require('./services/iot/kpis')); // /kpis/summary (disponibilida
 app.use('/api', require('./services/iot/usage')); // /admin/usage (consumo de datos, solo SuperAdmin)
 app.use('/api', require('./services/iot/password_reset')); // /auth/forgot-password, /auth/reset-password
 app.use('/api', require('./services/iot/email_templates')); // redacción de correos por compañía
+app.use('/api', require('./services/iot/access_requests')); // /public/access-requests (sin sesión) | /admin/access-requests (plataforma)
 
 app.use('/api', require('./services/iot/machines'));
 app.use('/api', require('./services/iot/sensor_data'));

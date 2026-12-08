@@ -416,3 +416,19 @@ Migrar respalda las filas completas de los widgets en `mes_dashboard_backups` y 
 > 2026-12-03: `GET /dashboards/group/:id` devuelve además `section_id` en cada widget (columna nueva). Duplicar copia secciones y versión.
 
 > 2026-12-04: los sensores llevan `formula` y `formula_enabled` (GET `machinesAndSensors*`, POST `/sensors/:machine_id`, PUT `/machines/:id`, PUT `/sensors/:id`). La fórmula se aplica al recibir el dato (HTTP y MQTT) solo si está habilitada; puede usar `sensor_value`/`x`, `prev` y las variables de otros sensores del mismo dispositivo. `PUT /machines/:id` responde 400 si una fórmula habilitada no es válida o hay variables repetidas, y acepta `organization_id`.
+
+## Solicitudes de acceso (`access_requests.js`) — 2026-12-08
+
+Dueño de la plataforma = `mes_users.platform_role = 'owner'` (no basta el rol SuperAdmin).
+
+| Método | Ruta | Acceso | Body / respuesta |
+|---|---|---|---|
+| POST | `/api/public/access-requests` | público | `{ name, email, phone?, company_name, organization_name, notes?, website }` (`website` = trampa, debe ir vacío) → `{ emailSent }`; 409 si el correo ya existe; 429 por exceso |
+| POST | `/api/public/access-requests/confirm` | público | `{ token }` → confirma (48 h); avisa por correo y push a los dueños (`data.route='/settings/access-requests'`) |
+| GET | `/api/admin/access-requests/count` | plataforma | `{ pending }`; 403 para los demás |
+| GET | `/api/admin/access-requests/targets` | plataforma | `{ companies: [{ company_id, name, organizations: [{ organization_id, code, name }] }], roles: [{ role_id, key, name, company_id }] }` (sin Master) |
+| GET | `/api/admin/access-requests?status=` | plataforma | `pending` \| `approved` \| `rejected` \| `unconfirmed`; cada fila trae `granted_company` y `granted_organization` |
+| POST | `/api/admin/access-requests/:id/approve` | plataforma | `{ mode: 'new' }` (omisión) crea compañía + organización + usuario SuperAdmin; `{ mode: 'join', organization_ids, role_id }` lo une a organizaciones de una sola compañía (400 si son de varias, sin organizaciones o rol inválido/Master). Responde `{ mode, user_id, company_id, emailSent, emailReason? }` |
+| POST | `/api/admin/access-requests/:id/reject` | plataforma | `{ reason?, notify? }` → `{ emailSent }` |
+
+> 2026-12-08: `POST /mqtt/publish` y `POST /customNotification` con token exigen ser plataforma. `GET /admin/usage` a quien no es plataforma devuelve `database: { row_bytes }` solamente.
