@@ -207,7 +207,7 @@ Ver tabla en `mes/docs/dashboards-actual.md`. `mes_dashboards` = widget, `mes_da
 - Valida: grupo de una organización del usuario (`mes_users_org`, si no 403); widgets del grupo (los demás → `skipped`); `w` 1–12, `h` 1–48, máx. 200 items.
 - En el backend anterior esta URL caía en `PUT /dashboards/:id` (500 sin modificar nada); el front lo detecta y guarda widget por widget.
 
-**POST `/dashboards/data`** (auth, solo lectura) — datos de varios widgets en una llamada. Lógica en `sensor_queries.js` (las rutas de `sensor_data.js` no se tocaron).
+**POST `/dashboards/data`** (auth, solo lectura) — datos de varios widgets en una llamada. Lógica en `sensor_queries.js` (las rutas de `sensor_data.js` no se tocaron). La respuesta sale cuando termina el request más lento: la app manda los `latest` aparte y las series en grupos de 4. Series y mapas de calor comparten un tope de `DATA_HEAVY_MAX` (5) consultas a la vez.
 ```jsonc
 // body
 { "requests": [

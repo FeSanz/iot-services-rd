@@ -7,6 +7,33 @@
 
 const pool = require('../../database/pool');
 
+// Consultas pesadas (series y mapas de calor) a la vez (2026-12-08). El pool tiene 10 conexiones: un tablero
+// lanza decenas de consultas pesadas y las ligeras (último valor, KPIs, alertas, sesión) se quedaban esperando
+// turno varios segundos. Con este tope siempre quedan conexiones libres para lo ligero.
+const HEAVY_MAX = Math.max(1, parseInt(process.env.DATA_HEAVY_MAX, 10) || 5);
+let heavyRunning = 0;
+const heavyQueue = [];
+function heavyQuery(text, values) {
+    return new Promise((resolve, reject) => {
+        const run = () => {
+            heavyRunning++;
+            pool.query(text, values).then(resolve, reject).finally(() => {
+                heavyRunning--;
+                const next = heavyQueue.shift();
+                if (next) next();
+            });
+        };
+        if (heavyRunning < HEAVY_MAX) run(); else heavyQueue.push(run);
+    });
+}
+
+/** Nombre de los sensores (una consulta) para no unir cada lectura con mes_sensors. */
+async function sensorNames(ids) {
+    if (!ids.length) return new Map();
+    const r = await pool.query('SELECT sensor_id, name FROM mes_sensors WHERE sensor_id = ANY($1::int[])', [ids]);
+    return new Map(r.rows.map(x => [x.sensor_id, x.name]));
+}
+
 const MAX_POINTS_MIN = 10;
 const MAX_POINTS_MAX = 5000;
 // Tope del dato crudo por sensor (2026-12-07): sin agrupar no se devuelve todo el historial de golpe.
@@ -101,6 +128,8 @@ async function getSeries(sensorIds, opts) {
     if (bucketSeconds && !AGGREGATIONS[aggregation]) throw new Error(`aggregation inválida: ${opts.aggregation}`);
     if (limit !== null && (isNaN(limit) || limit < 1)) throw new Error('limit inválido');
 
+    const namesP = sensorNames(sensorIds);   // en paralelo con las lecturas
+    namesP.catch(() => { });                  // si nadie la espera (sin lecturas), que no quede sin atender
     const series = await Promise.all(sensorIds.map(async (sensorId) => {
         const values = [sensorId];
         let where = 'WHERE sd.sensor_id = $1';
@@ -115,30 +144,29 @@ async function getSeries(sensorIds, opts) {
             const bStart = `to_timestamp(floor(extract(epoch from sd.date_time) / ${b}) * ${b})`;
             const bEnd = `(${bStart} + make_interval(secs => ${b}))`;
             query = `
-                SELECT NULL AS sensor_data_id, s.name AS sensor_name,
+                SELECT NULL AS sensor_data_id,
                        ${AGGREGATIONS[aggregation]} AS value,
                        ${bStart} AS date_time, ${bEnd} AS date_time_end,
                        'Lapso de: ' || ${bStart}::text || ' a ' || ${bEnd}::text AS comment
                 FROM mes_sensor_data sd
-                JOIN mes_sensors s ON sd.sensor_id = s.sensor_id
                 ${where}
-                GROUP BY s.name, sd.sensor_id, ${bStart}
+                GROUP BY ${bStart}
                 ORDER BY date_time DESC`;
         } else {
             query = `
-                SELECT sd.sensor_data_id, s.name AS sensor_name, sd.value, sd.date_time, sd.comment
+                SELECT sd.sensor_data_id, sd.value, sd.date_time, sd.comment
                 FROM mes_sensor_data sd
-                JOIN mes_sensors s ON sd.sensor_id = s.sensor_id
                 ${where}
                 ORDER BY sd.date_time DESC`;
         }
         const cap = bucketSeconds ? limit : Math.min(limit || RAW_MAX, RAW_MAX);
         if (cap) { values.push(cap); query += ` LIMIT $${p++}`; }
 
-        const result = await pool.query(query, values);
+        const result = await heavyQuery(query, values);
         return {
             sensor_id: sensorId,
-            sensor_name: result.rows[0]?.sensor_name || null,
+            // como antes: sin lecturas en el rango, sin nombre
+            sensor_name: result.rows.length ? (await namesP).get(sensorId) || null : null,
             data: result.rows.map(row => ({
                 id: row.sensor_data_id,
                 value: row.value,
@@ -158,25 +186,29 @@ async function getHeatmap(sensorIds, opts) {
     if (!AGGREGATIONS[aggregation]) throw new Error(`aggregation inválida: ${opts.aggregation}`);
     if (!opts.start || !opts.end) throw new Error('heatmap requiere start y end');
 
+    // 2026-12-08: se agrupa por una sola clave (la hora UTC) y sin unir cada lectura con mes_sensors:
+    // 812 → 325 ms con 42 mil lecturas. Mismo resultado y mismo orden (día DESC, hora ASC).
+    const namesP = sensorNames(sensorIds);   // en paralelo con las lecturas
+    namesP.catch(() => { });                  // si nadie la espera (sin lecturas), que no quede sin atender
     return Promise.all(sensorIds.map(async (sensorId) => {
-        const result = await pool.query(
-            `SELECT (sd.date_time AT TIME ZONE 'UTC')::date AS day,
-                    s.name AS sensor_name,
-                    EXTRACT(HOUR FROM sd.date_time AT TIME ZONE 'UTC') AS hour,
+        const result = await heavyQuery(
+            `SELECT to_char(date_trunc('hour', sd.date_time AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24') AS h,
                     ${AGGREGATIONS[aggregation]} AS calculated_value
-             FROM mes_sensors s
-             JOIN mes_sensor_data sd ON sd.sensor_id = s.sensor_id
-             WHERE s.sensor_id = $1 AND sd.date_time >= $2::timestamptz AND sd.date_time < $3::timestamptz
-             GROUP BY 1, 2, 3
-             ORDER BY day DESC, hour ASC`,
+             FROM mes_sensor_data sd
+             WHERE sd.sensor_id = $1 AND sd.date_time >= $2::timestamptz AND sd.date_time < $3::timestamptz
+             GROUP BY 1`,
             [sensorId, opts.start, opts.end]
         );
+        const rows = result.rows.sort((a, b) => {
+            const d = b.h.slice(0, 10).localeCompare(a.h.slice(0, 10));
+            return d || a.h.localeCompare(b.h);
+        });
         return {
             sensor_id: sensorId,
-            sensor_name: result.rows[0]?.sensor_name || null,
-            data: result.rows.map(row => ({
+            sensor_name: rows.length ? (await namesP).get(sensorId) || null : null,
+            data: rows.map(row => ({
                 value: row.calculated_value !== null ? parseFloat(row.calculated_value) : 0,
-                time: `${new Date(row.day).toISOString().split('T')[0]}T${String(row.hour || 0).padStart(2, '0')}:00:00Z`
+                time: `${row.h}:00:00Z`
             }))
         };
     }));

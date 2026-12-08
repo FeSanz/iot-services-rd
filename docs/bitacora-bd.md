@@ -617,5 +617,11 @@ Revertir un tablero: Configuración del tablero → respaldos → restaurar (reg
 - Borrado: `mes_password_resets`, `mes_users_org` y `mes_users` de 26 y 27; organización 17; compañía 6; solicitudes 3 y 4.
 - Borrado de pruebas: `mes_password_resets` del usuario 25, `mes_users_org` y `mes_users` 25, organización 16, compañía 5 y solicitud 2. `mes_access_requests` quedó vacía.
 
+## 2026-12-08 — Lentitud de widgets: mediciones y ANALYZE
+
+- Lecturas: consultas del tablero 32 (catálogo) medidas una por una y en paralelo (series, mapas de calor, últimos valores de 38 sensores); `EXPLAIN (ANALYZE, BUFFERS)` del mapa de calor (sensor 294, 42 654 lecturas: 812 ms, ordenamiento en disco); `pg_indexes`, `pg_stat_user_indexes`, `pg_stat_user_tables` de `mes_sensor_data` (2.9 M filas, 1160 MB); `SHOW work_mem` (1654 kB); índices y conteo de `mes_alerts` (975).
+- Mantenimiento: `ANALYZE mes_sensor_data` (sin DDL ni cambio de datos; tenía 136 mil cambios desde el último análisis automático, 2026-12-07).
+- Hallazgo (sin aplicar): índices repetidos en `mes_sensor_data`, ver `pendientes.md`.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

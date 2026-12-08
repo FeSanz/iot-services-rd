@@ -8,6 +8,13 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-08 — Datos de tablero más rápidos
+
+- Causa: un tablero lanza decenas de consultas pesadas (series, mapas de calor) y el pool tiene 10 conexiones; lo ligero (último valor, KPIs, alertas) esperaba turno varios segundos.
+- `sensor_queries.js`: tope de consultas pesadas a la vez (`DATA_HEAVY_MAX`, por omisión 5) para dejar conexiones libres. Series y mapa de calor ya no unen cada lectura con `mes_sensors` (el nombre se pide una vez, en paralelo); el mapa de calor agrupa por una sola clave (hora UTC): 812 → 325 ms con 42 mil lecturas.
+- Mismos resultados (13 consultas del catálogo comparadas antes/después: idénticas). Lote completo del catálogo en paralelo: 4.6 s → 2.6 s.
+- `ANALYZE mes_sensor_data` (estadísticas; 136 mil cambios desde el último).
+
 ## 2026-12-08 — Solicitudes de acceso y dueño de la plataforma
 
 - **SQL: YA APLICADO en Render** (aditivo, al final de `assets/db/indices.sql`): `mes_users.platform_role` y tabla `mes_access_requests` con índices por correo y estado. Usuarios 1 y 2 = `platform_role='owner'`.
