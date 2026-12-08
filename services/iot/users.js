@@ -352,7 +352,7 @@ router.get('/users/:user_id/sessions', authenticateToken, async (req, res) => {
         const id = parseInt(req.params.user_id, 10);
         if (!(await targetInCompany(pool, id, await companyOf(req.user.user_id)))) return deny(res, 404, 'Usuario no encontrado');
         const items = (await sessions.listSessions(id)).map(x => ({ ...x, current: x.session_id === req.user.sid }));
-        res.json({ errorsExistFlag: false, message: 'OK', items });
+        res.json({ errorsExistFlag: false, message: 'OK', items, idleHours: sessions.IDLE_HOURS });
     } catch (e) {
         console.error('Sesiones de usuario:', e.message);
         res.status(500).json({ errorsExistFlag: true, message: 'Error en el servidor' });

@@ -588,5 +588,9 @@ Revertir un tablero: Configuración del tablero → respaldos → restaurar (reg
 
 - Datos de prueba (user_agent `prueba-arnes`, usuario 1): sesiones con `last_seen` de 49 h y 47 h, dos ligadas a un equipo ficticio y una al equipo #5; cerradas y borradas (`DELETE … WHERE user_agent = 'prueba-arnes'`). Sin DDL.
 
+## 2026-12-07 — Prueba de texto de sesiones
+
+- Sesión de prueba `prueba-arnes-4` (usuario 1) creada y borrada. Sin DDL.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

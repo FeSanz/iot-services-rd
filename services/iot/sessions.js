@@ -5,15 +5,15 @@
  * en otros como mucho en CACHE_MS). Tokens anteriores sin `sid` siguen como antes hasta que venzan.
  * Sin la tabla, todo es tolerante: se entra igual y no hay lista.
  *
- * Vencimiento por inactividad (2026-12-07): la sesión se cierra tras SESSION_IDLE_HOURS (48 por defecto)
- * sin peticiones; cada uso la renueva. El token dura SESSION_MAX_AGE (90d) como tope absoluto.
+ * Vencimiento por inactividad (2026-12-07): la sesión se cierra tras SESSION_IDLE_HOURS (720 = 30 días por defecto)
+ * sin peticiones; cada uso la renueva. El token dura SESSION_MAX_AGE (365d) como tope absoluto.
  */
 const crypto = require('crypto');
 const pool = require('../../database/pool');
 const tokenService = require('../../middleware/tokenService');
 
-const IDLE_HOURS = Math.max(1, Number(process.env.SESSION_IDLE_HOURS) || 48);
-const MAX_AGE = process.env.SESSION_MAX_AGE || '90d';
+const IDLE_HOURS = Math.max(1, Number(process.env.SESSION_IDLE_HOURS) || 720);   // 30 días
+const MAX_AGE = process.env.SESSION_MAX_AGE || '365d';
 const CACHE_MS = 30 * 1000;
 const TOUCH_MS = 2 * 60 * 1000;
 const cache = new Map(); // sid -> { revoked, at, touched }

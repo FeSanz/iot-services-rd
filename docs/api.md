@@ -235,7 +235,7 @@ Hasta **5 enlaces por tablero**, cada uno con su nombre y sus permisos.
 | GET | `/users/:id/sessions` | Master | Sesiones abiertas del usuario (incluye ip) |
 | POST | `/users/:id/sessions/revoke` | Master | `{ sid }`, `{ device_key }` (todas las de ese equipo) o `{ all: true }` → `{ closed }` |
 
-Sesiones (2026-12-07): vencen tras `SESSION_IDLE_HOURS` (48) sin uso; el token con `sid` dura `SESSION_MAX_AGE` (90d). `JWT_EXPIRES_IN` solo para tokens sin `sid`.
+Sesiones (2026-12-07): vencen tras `SESSION_IDLE_HOURS` (720 = 30 días) sin uso; el token con `sid` dura `SESSION_MAX_AGE` (365d). `JWT_EXPIRES_IN` solo para tokens sin `sid`.
 | PUT | `/users/:id/preferences` | Master | Tema de un usuario `{ preferences }` (null = el de la compañía) |
 | GET/PUT | `/users/theme/default` | Master | Tema por defecto de la compañía `{ preferences, applyAll }` |
 | GET | `/session/me` | sí | `{ items }` igual que `/login` (sin token nuevo), con el rol, permisos, tableros y organizaciones de ahora; 401 si la cuenta fue borrada o desactivada |
