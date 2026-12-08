@@ -28,18 +28,21 @@ function registerFail(key) {
 }
 
 require('dotenv').config(); // para usar JWT_SECRET
+const sessions = require('./sessions');
 
-function generateToken(user) {
+function generateToken(user, sid) {
     return jwt.sign(
         {
             user_id: user.user_id,
             role: user.role,
             name: user.name,
             type: user.type,
-            level: user.level
+            level: user.level,
+            ...(sid ? { sid } : {})
         },
         process.env.JWT_SECRET,
-        { expiresIn: process.env.JWT_EXPIRES_IN || '1h' }
+        // Con sesión (sid) vence por inactividad (ver sessions.js); el token solo lleva un tope largo
+        sid ? { expiresIn: sessions.MAX_AGE, jwtid: sid } : { expiresIn: process.env.JWT_EXPIRES_IN || '1h' }
     );
 }
 
@@ -88,6 +91,11 @@ async function sessionItems(user) {
     let preferences = null;
     try { preferences = (await pool.query('SELECT preferences FROM mes_users WHERE user_id = $1', [user.user_id])).rows[0]?.preferences || null; }
     catch (e) { if (e.code !== '42703') console.error('Preferencias del usuario:', e.message); }
+    // Sin tema propio: el tema por defecto de su compañía (2026-12-07, lo define un Master)
+    if (!preferences && company.rows[0]) {
+        try { preferences = (await pool.query('SELECT default_preferences FROM mes_companies WHERE company_id = $1', [company.rows[0].CompanyId])).rows[0]?.default_preferences || null; }
+        catch (e) { if (e.code !== '42703') console.error('Tema por defecto:', e.message); }
+    }
     return {
         UserId: user.user_id,
         Role: user.role,
@@ -166,7 +174,13 @@ router.post('/login', async (req, res) => {
             });
         }
 
-        const token = generateToken(user); // ✅ Generar el token
+        // Cada inicio de sesión queda registrado (2026-12-07): se puede ver y cerrar desde Perfil o Usuarios.
+        const sid = sessions.newSessionId();
+        const token = generateToken(user, sid); // ✅ Generar el token
+        await sessions.createSession(sid, user.user_id, req);
+        // Actividad (2026-12-07): último ingreso y conteo. Tolerante: sin las columnas, sigue igual.
+        pool.query('UPDATE mes_users SET last_login_at = now(), last_seen_at = now(), login_count = COALESCE(login_count, 0) + 1 WHERE user_id = $1', [user.user_id])
+            .catch(e => { if (e.code !== '42703') console.error('Último ingreso:', e.message); });
         const items = await sessionItems(user);
 
         return res.json({ errorsExistFlag: false, message: 'OK', token, items });
@@ -188,6 +202,9 @@ router.get('/session/me', authenticateToken, async (req, res) => {
         const r = await pool.query('SELECT user_id, role, name, type, level, enabled_flag FROM mes_users WHERE user_id = $1', [req.user.user_id]);
         const user = r.rows[0];
         if (!user || user.enabled_flag !== 'Y') return res.status(401).json({ errorsExistFlag: true, message: 'Cuenta desactivada' });
+        // Última actividad (2026-12-07): como mucho una escritura cada 2 min por usuario
+        pool.query(`UPDATE mes_users SET last_seen_at = now() WHERE user_id = $1 AND (last_seen_at IS NULL OR last_seen_at < now() - interval '2 minutes')`, [user.user_id])
+            .catch(e => { if (e.code !== '42703') console.error('Última actividad:', e.message); });
         res.json({ errorsExistFlag: false, message: 'OK', items: await sessionItems(user) });
     } catch (e) {
         console.error('session/me:', e.message);
@@ -206,6 +223,82 @@ router.get('/permissions/me', authenticateToken, async (req, res) => {
     }
 });
 
+/**
+ * Equipo desde el que se usa la app (2026-12-07, auditoría): la app lo manda al entrar y al abrir con sesión.
+ * body: { key, platform, model, manufacturer, os, appVersion, browser, login }. Un registro por usuario y equipo.
+ */
+router.post('/session/device', authenticateToken, async (req, res) => {
+    try {
+        const uid = Number(req.user && req.user.user_id);
+        if (!uid) return res.status(403).json({ errorsExistFlag: true, message: 'Sin usuario' });
+        const b = req.body || {};
+        const s = (v, n = 80) => (typeof v === 'string' && v.trim()) ? v.trim().slice(0, n) : null;
+        const key = s(b.key, 120);
+        if (!key) return res.status(400).json({ errorsExistFlag: true, message: 'Falta el equipo' });
+        const platform = ['web', 'android', 'ios'].includes(b.platform) ? b.platform : 'web';
+        // La sesión de este token guarda su equipo (al entrar)
+        if (b.login === true) await sessions.setSessionDevice(req.user.sid, { key, platform, os: s(b.os), browser: s(b.browser), model: s(b.model), appVersion: s(b.appVersion, 30) });
+        // Solo un inicio de sesión registra un equipo nuevo; al abrir la app solo se actualiza el que ya existe.
+        if (b.login !== true) {
+            await pool.query(`UPDATE mes_user_devices SET last_seen = now(), app_version = COALESCE($3, app_version), browser = COALESCE($4, browser)
+                               WHERE user_id = $1 AND device_key = $2`, [uid, key, s(b.appVersion, 30), s(b.browser)]);
+            return res.json({ errorsExistFlag: false, message: 'OK' });
+        }
+        await pool.query(`
+            INSERT INTO mes_user_devices (user_id, device_key, platform, model, manufacturer, os, app_version, browser, login_count)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            ON CONFLICT (user_id, device_key) DO UPDATE SET platform = EXCLUDED.platform, model = EXCLUDED.model,
+                manufacturer = EXCLUDED.manufacturer, os = EXCLUDED.os, app_version = EXCLUDED.app_version, browser = EXCLUDED.browser,
+                last_seen = now(), login_count = mes_user_devices.login_count + EXCLUDED.login_count`,
+            [uid, key, platform, s(b.model), s(b.manufacturer), s(b.os), s(b.appVersion, 30), s(b.browser), b.login === true ? 1 : 0]);
+        res.json({ errorsExistFlag: false, message: 'OK' });
+    } catch (e) {
+        if (e.code === '42P01') return res.json({ errorsExistFlag: false, message: 'Sin tabla de equipos' });
+        console.error('session/device:', e.message);
+        res.status(500).json({ errorsExistFlag: true, message: 'Error en el servidor' });
+    }
+});
+
+/** Mis sesiones abiertas (2026-12-07). `current` marca la de este token. */
+router.get('/session/list', authenticateToken, async (req, res) => {
+    try {
+        const uid = Number(req.user && req.user.user_id);
+        if (!uid) return res.status(403).json({ errorsExistFlag: true, message: 'Sin usuario' });
+        const items = (await sessions.listSessions(uid)).map(x => ({ ...x, ip: undefined, current: x.session_id === req.user.sid }));
+        res.json({ errorsExistFlag: false, message: 'OK', items, tracked: !!req.user.sid, idleHours: sessions.IDLE_HOURS });
+    } catch (e) {
+        console.error('session/list:', e.message);
+        res.status(500).json({ errorsExistFlag: true, message: 'Error en el servidor' });
+    }
+});
+
+/** Cerrar una de mis sesiones; `all` = todas menos esta. */
+router.post('/session/revoke', authenticateToken, async (req, res) => {
+    try {
+        const uid = Number(req.user && req.user.user_id);
+        if (!uid) return res.status(403).json({ errorsExistFlag: true, message: 'Sin usuario' });
+        const b = req.body || {};
+        const n = b.all === true
+            ? await sessions.revokeSessions(uid, { exceptSid: req.user.sid || '-', by: uid, reason: 'otras' })
+            : (typeof b.sid === 'string' && b.sid ? await sessions.revokeSessions(uid, { sid: b.sid, by: uid, reason: 'usuario' }) : 0);
+        res.json({ errorsExistFlag: false, message: 'OK', closed: n });
+    } catch (e) {
+        console.error('session/revoke:', e.message);
+        res.status(500).json({ errorsExistFlag: true, message: 'Error en el servidor' });
+    }
+});
+
+/** Salir: cierra la sesión de este token. */
+router.post('/session/logout', authenticateToken, async (req, res) => {
+    try {
+        if (req.user.sid) await sessions.revokeSessions(Number(req.user.user_id), { sid: req.user.sid, by: Number(req.user.user_id), reason: 'salir' });
+        res.json({ errorsExistFlag: false, message: 'OK' });
+    } catch (e) {
+        console.error('session/logout:', e.message);
+        res.status(500).json({ errorsExistFlag: true, message: 'Error en el servidor' });
+    }
+});
+
 /** Preferencias de apariencia: solo claves y valores conocidos. */
 function cleanPreferences(raw) {
     const p = raw && typeof raw === 'object' ? raw : {};
@@ -213,6 +306,8 @@ function cleanPreferences(raw) {
     if (typeof p.theme === 'string' && /^[a-z0-9_-]{1,30}$/.test(p.theme)) out.theme = p.theme;
     if (p.mode === 'light' || p.mode === 'dark') out.mode = p.mode;
     if (p.dashboards === 'own' || p.dashboards === 'theme') out.dashboards = p.dashboards;
+    // Marca de «lo eligió un Master» (2026-12-07): la app la usa para aplicarlo sin volver a entrar
+    if (Number.isFinite(Number(p.assigned)) && Number(p.assigned) > 0) out.assigned = Math.floor(Number(p.assigned));
     return out;
 }
 
@@ -220,6 +315,7 @@ function cleanPreferences(raw) {
 router.put('/preferences', authenticateToken, async (req, res) => {
     try {
         const prefs = cleanPreferences(req.body && req.body.preferences);
+        delete prefs.assigned; // el propio usuario no la pone: al elegir él, deja de ser «asignado»
         if (!req.user || !Number(req.user.user_id)) return res.status(403).json({ errorsExistFlag: true, message: 'Sin usuario' });
         await pool.query('UPDATE mes_users SET preferences = $1 WHERE user_id = $2', [JSON.stringify(prefs), req.user.user_id]);
         res.json({ errorsExistFlag: false, message: 'OK', items: prefs });
@@ -267,3 +363,4 @@ router.post('/getToken', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.cleanPreferences = cleanPreferences;

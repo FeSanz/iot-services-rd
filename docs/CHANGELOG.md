@@ -8,6 +8,50 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-07 — Sesión vence por inactividad (48 h)
+
+- Con `sid`, el token dura `SESSION_MAX_AGE` (90d por defecto) y la sesión se cierra tras `SESSION_IDLE_HOURS` (48 por defecto) sin uso; cada petición la renueva (`last_seen`, `expires_at`).
+- Al detectar una sesión inactiva se marca `revoked_reason = inactiva` y responde 401.
+- `JWT_EXPIRES_IN` solo aplica a tokens sin `sid`.
+- `POST /users/:id/sessions/revoke` acepta `{ device_key }` (todas las sesiones de un equipo, nunca la de quien pide).
+- `GET /users` (Master): cada equipo trae `key`, `sessions` y `mine`; `sessions_open` cuenta solo las activas.
+
+## 2026-12-07 — Dato crudo con tope
+
+- `getSeries` sin agrupar devuelve como máximo 50 000 lecturas por sensor (las más recientes), aunque no se mande `limit`.
+
+## 2026-12-07 — Sesiones: lista y cerrar sesión
+
+- Tabla `mes_user_sessions`; `/login` crea una sesión y el token lleva `sid` (= `jti`).
+- `authenticateToken` rechaza (401) tokens de una sesión cerrada; consulta la BD con caché de 30 s y anota la última actividad cada 2 min.
+- Rutas: `/session/list`, `/session/revoke`, `/session/logout`; Master: `/users/:id/sessions` y `/users/:id/sessions/revoke`.
+- `/auth/reset-password` acepta `logoutAll` (por defecto sí): cierra todas las sesiones del usuario.
+- `GET /users` (Master) agrega `sessions_open`.
+- `/session/device` sin `login` ya no crea equipos: el navegador de pruebas había creado 26 al abrir la app.
+
+## 2026-12-07 — Respaldos de tablero al guardar
+
+- `POST /api/dashboardsGroup/:id/backups`: respalda el tablero (reason `edit`); no duplica si nada cambió.
+- Restaurar respalda antes el estado actual (`before-restore`) para poder deshacer.
+- Antes solo existía el respaldo de la migración, por eso restaurar no tomaba el último guardado.
+
+## 2026-12-07 — Usuarios: actividad, equipos y tema (solo Master)
+
+- **SQL: YA APLICADO en Render** (aditivo). En `mes_users`: `created_at`, `last_login_at`, `last_seen_at`, `login_count`, `password_changed_at`. En `mes_companies`: `default_preferences JSONB`. Tabla nueva `mes_user_devices`.
+- `/login` guarda el último ingreso y suma uno al conteo. `/session/me` marca la última actividad (como mucho una escritura cada 2 min).
+- La contraseña nueva guarda `password_changed_at`, por enlace o porque el usuario la cambia él mismo. El alta guarda `created_at`.
+- `POST /session/device`: la app reporta el equipo (web o celular, modelo, sistema, versión de la app, navegador). Un registro por usuario y equipo.
+- `GET /users`: si quien pide es **Master** (`isMaster`), agrega a cada usuario:
+  - La actividad: `last_login_at`, `last_seen_at`, `login_count`, `password_changed_at`, `created_at`.
+  - El tema (`preferences`) y los equipos (`devices`, `push_devices`).
+  - En la respuesta: `master: true` y `themeDefault`.
+- Rutas solo Master (403 a los demás):
+  - `PUT /users/:id/preferences`: tema de un usuario.
+  - `GET|PUT /users/theme/default`: tema por defecto de la compañía; `applyAll` lo aplica también a todos.
+  - El tema que pone un Master lleva `assigned` y la app lo aplica en su siguiente consulta de sesión.
+- `sessionItems`: un usuario sin tema propio recibe el de su compañía.
+- Corrección previa: al reasignar un token de notificaciones a otro usuario, el `UPDATE` asignaba `user_id` dos veces y fallaba. Ahora guarda el `model`. `services/iot/notifications.js`.
+
 ## 2026-12-07 — Vista previa de tableros
 
 - `GET /dashboardsGroup/previews?ids=30,32` (sesión): por tablero visible devuelve solo el acomodo de la vista principal (tipo, x, y, w, h, tamaño de columna, color de fondo del widget), el estilo del tablero (`pageBg`, `bg`, `radius`, `textColor`…), el total de widgets y de secciones. Sin datos de sensores; máx. 100 tableros y 60 widgets por tablero. Filtra por organizaciones del usuario y `visibleGroups` (permiso y alcance). `services/iot/dashboardGroups.js`.

@@ -554,5 +554,39 @@ Revertir un tablero: Configuración del tablero → respaldos → restaurar (reg
 - Lecturas: columnas de `mes_dashboards` (`information_schema.columns`); conteo de widgets por tablero; `parameters` de algunos widgets del tablero 30; llaves de `mes_dashboards_group.settings` y `settings->'style'`/`appearance` de los tableros 22, 30 y 32. Para decidir qué devuelve `GET /dashboardsGroup/previews`.
 - Sin DDL ni cambios de datos.
 
+## 2026-12-07 — Actividad, equipos y tema de usuarios (DDL aditivo, aplicado)
+
+- Lecturas: columnas de `mes_users`, `mes_companies` y `mes_user_push_tokens`. Usuarios con rol `master` y sus `preferences`. Tokens de notificaciones por usuario y modelo (sin mostrar los tokens).
+- DDL:
+  - `ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS created_at timestamptz, last_login_at timestamptz, last_seen_at timestamptz, login_count integer NOT NULL DEFAULT 0, password_changed_at timestamptz`.
+  - `ALTER TABLE mes_companies ADD COLUMN IF NOT EXISTS default_preferences jsonb`.
+  - `CREATE TABLE IF NOT EXISTS mes_user_devices (id serial PK, user_id FK mes_users ON DELETE CASCADE, device_key, platform, model, manufacturer, os, app_version, browser, first_seen, last_seen, login_count, UNIQUE(user_id, device_key))`.
+- Datos de prueba, ya revertidos:
+  - Tema del usuario 24 → `preferences = NULL`.
+  - Tema por defecto de la compañía 1 → `NULL`.
+  - Un equipo del navegador de pruebas (usuario 1) → borrado.
+- Quedó del arnés: `last_seen_at` del usuario 1.
+
+## 2026-12-07 — Prueba de respaldos de tablero
+
+- Lectura: tableros con `version = 2` y conteo de respaldos; widgets de los tableros 26, 30, 31, 32.
+- Datos de prueba (tablero 31, widget 337): respaldo #19 (edit), `parameters.layout.x` 0 → 9, restaurar #19 (regresó a 0, creó #20 before-restore). Tablero 26: respaldo #18.
+- Revertido: `DELETE FROM mes_dashboard_backups WHERE backup_id IN (18,19,20)`. Sin DDL.
+
+## 2026-12-07 — Sesiones de usuario
+
+- Lectura: `login_count` y equipos de brando.rubio (usuario 1); tablas `mes_user%`.
+- DDL (aditivo): `CREATE TABLE mes_user_sessions (session_id text PK, user_id → mes_users ON DELETE CASCADE, device_key, platform, os, browser, model, app_version, ip, user_agent, created_at, last_seen, expires_at, revoked_at, revoked_by, revoked_reason)` e índice `mes_user_sessions_user_idx (user_id, revoked_at)`.
+- Datos: borrados 26 equipos del usuario 1 en `mes_user_devices` (Chrome 158 del navegador de pruebas, 2026-12-08 00:56–01:38 UTC); queda el #5.
+- Pruebas: 4 sesiones de prueba (user_agent `prueba-arnes`) creadas, cerradas y borradas.
+
+## 2026-12-07 — Consulta: sensor con más lecturas
+
+- Lectura: `count(*)` por sensor en `mes_sensor_data` (el mayor, 293, con ~41 mil) para probar el tope del dato crudo. Sin cambios.
+
+## 2026-12-07 — Prueba de sesiones por inactividad
+
+- Datos de prueba (user_agent `prueba-arnes`, usuario 1): sesiones con `last_seen` de 49 h y 47 h, dos ligadas a un equipo ficticio y una al equipo #5; cerradas y borradas (`DELETE … WHERE user_agent = 'prueba-arnes'`). Sin DDL.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
