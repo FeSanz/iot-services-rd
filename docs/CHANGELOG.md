@@ -8,6 +8,11 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-07 — Sesiones: 30 días sin uso por defecto
+
+- `SESSION_IDLE_HOURS` por defecto 720 (30 días); `SESSION_MAX_AGE` por defecto 365d.
+- `GET /users/:id/sessions` también trae `idleHours`.
+
 ## 2026-12-07 — Sesión vence por inactividad (48 h)
 
 - Con `sid`, el token dura `SESSION_MAX_AGE` (90d por defecto) y la sesión se cierra tras `SESSION_IDLE_HOURS` (48 por defecto) sin uso; cada petición la renueva (`last_seen`, `expires_at`).
