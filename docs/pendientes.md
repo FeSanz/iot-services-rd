@@ -19,6 +19,7 @@ Cosas anotadas para resolver después. Al cerrar una, se quita de aquí y se reg
 - 2026-12-07: `AGENT_ENABLED` y `AI_CRED_MASTER_KEY` ya están en Render. Copia de la llave maestra: en el `.env` local del backend (no se sube a git) y en el panel de Render; conviene una tercera copia en un gestor de contraseñas.
 - Sin eso no aparece «Crear con IA» ni el chat. Después: encender el asistente para la compañía y guardar la llave del proveedor (pantalla de SuperAdmin).
 - «Crear con IA» y «Reorganizar con IA» solo se probaron con un modelo simulado; falta una prueba con un proveedor real (incluido `anthropic`).
+- Usuarios (2026-12-07): los equipos solo se ven cuando cada usuario abre una versión nueva de la app (web: al desplegar; celular: APK nuevo). Antes solo aparecen los celulares con notificaciones.
 - Render: confirmar que el build instala `@anthropic-ai/sdk` (dependencia nueva del 2026-12-07).
 
 ## Resuelto

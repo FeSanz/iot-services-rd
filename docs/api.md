@@ -228,6 +228,9 @@ Hasta **5 enlaces por tablero**, cada uno con su nombre y sus permisos.
 
 | Método | Ruta | Sesión | Qué hace |
 |---|---|---|---|
+| POST | `/session/device` | sí | Equipo de la app `{ key, platform, model, manufacturer, os, appVersion, browser, login }` (auditoría, 2026-12-07) |
+| PUT | `/users/:id/preferences` | Master | Tema de un usuario `{ preferences }` (null = el de la compañía) |
+| GET/PUT | `/users/theme/default` | Master | Tema por defecto de la compañía `{ preferences, applyAll }` |
 | GET | `/session/me` | sí | `{ items }` igual que `/login` (sin token nuevo), con el rol, permisos, tableros y organizaciones de ahora; 401 si la cuenta fue borrada o desactivada |
 | GET | `/dashboardsGroup/previews?ids=30,32` | sí | `{ items: [{ id, style, sections, total, widgets: [{ t, x, y, w, h, c, i, bg }] }] }`: acomodo de la vista principal sin datos (máx. 100 tableros, 60 widgets c/u; lo ajeno no viene) |
 | GET | `/dashboardsGroup/resolve?keys=31,t3140989a1` | sí | `{ items: [{ id, public_id }] }` de los tableros visibles para el usuario (máx. 50 claves; lo ajeno o inexistente no viene) |

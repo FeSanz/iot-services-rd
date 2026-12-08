@@ -8,6 +8,23 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-07 — Usuarios: actividad, equipos y tema (solo Master)
+
+- **SQL: YA APLICADO en Render** (aditivo). En `mes_users`: `created_at`, `last_login_at`, `last_seen_at`, `login_count`, `password_changed_at`. En `mes_companies`: `default_preferences JSONB`. Tabla nueva `mes_user_devices`.
+- `/login` guarda el último ingreso y suma uno al conteo. `/session/me` marca la última actividad (como mucho una escritura cada 2 min).
+- La contraseña nueva guarda `password_changed_at`, por enlace o porque el usuario la cambia él mismo. El alta guarda `created_at`.
+- `POST /session/device`: la app reporta el equipo (web o celular, modelo, sistema, versión de la app, navegador). Un registro por usuario y equipo.
+- `GET /users`: si quien pide es **Master** (`isMaster`), agrega a cada usuario:
+  - La actividad: `last_login_at`, `last_seen_at`, `login_count`, `password_changed_at`, `created_at`.
+  - El tema (`preferences`) y los equipos (`devices`, `push_devices`).
+  - En la respuesta: `master: true` y `themeDefault`.
+- Rutas solo Master (403 a los demás):
+  - `PUT /users/:id/preferences`: tema de un usuario.
+  - `GET|PUT /users/theme/default`: tema por defecto de la compañía; `applyAll` lo aplica también a todos.
+  - El tema que pone un Master lleva `assigned` y la app lo aplica en su siguiente consulta de sesión.
+- `sessionItems`: un usuario sin tema propio recibe el de su compañía.
+- Corrección previa: al reasignar un token de notificaciones a otro usuario, el `UPDATE` asignaba `user_id` dos veces y fallaba. Ahora guarda el `model`. `services/iot/notifications.js`.
+
 ## 2026-12-07 — Vista previa de tableros
 
 - `GET /dashboardsGroup/previews?ids=30,32` (sesión): por tablero visible devuelve solo el acomodo de la vista principal (tipo, x, y, w, h, tamaño de columna, color de fondo del widget), el estilo del tablero (`pageBg`, `bg`, `radius`, `textColor`…), el total de widgets y de secciones. Sin datos de sensores; máx. 100 tableros y 60 widgets por tablero. Filtra por organizaciones del usuario y `visibleGroups` (permiso y alcance). `services/iot/dashboardGroups.js`.

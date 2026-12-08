@@ -133,7 +133,7 @@ router.post('/auth/reset-password', async (req, res) => {
             UPDATE mes_password_resets SET used_at = now()
             WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING user_id`, [sha(token)]);
         if (!used.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ errorsExistFlag: true, message: 'El enlace venció o ya se usó' }); }
-        const up = await client.query(`UPDATE mes_users SET password = $1, must_reset = false WHERE user_id = $2 AND enabled_flag = 'Y'`, [hashPassword(password), used.rows[0].user_id]);
+        const up = await client.query(`UPDATE mes_users SET password = $1, must_reset = false, password_changed_at = now() WHERE user_id = $2 AND enabled_flag = 'Y'`, [hashPassword(password), used.rows[0].user_id]);
         if (!up.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ errorsExistFlag: true, message: 'Cuenta no disponible' }); }
         await client.query('COMMIT');
         res.json({ errorsExistFlag: false, message: 'Contraseña guardada' });

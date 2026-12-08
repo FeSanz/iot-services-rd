@@ -122,7 +122,7 @@ router.post('/registerPushToken', authenticateToken, async (req, res) => {
         // Token registrado para otro usuario → reasignarlo al nuevo usuario
         await pool.query(
             `UPDATE mes_user_push_tokens
-       SET user_id = $1, user_id = $2, updated_at = NOW()
+       SET user_id = $1, model = $2, updated_at = NOW()
        WHERE token = $3`,
             [user_id, model, token]
         );

@@ -554,5 +554,18 @@ Revertir un tablero: Configuración del tablero → respaldos → restaurar (reg
 - Lecturas: columnas de `mes_dashboards` (`information_schema.columns`); conteo de widgets por tablero; `parameters` de algunos widgets del tablero 30; llaves de `mes_dashboards_group.settings` y `settings->'style'`/`appearance` de los tableros 22, 30 y 32. Para decidir qué devuelve `GET /dashboardsGroup/previews`.
 - Sin DDL ni cambios de datos.
 
+## 2026-12-07 — Actividad, equipos y tema de usuarios (DDL aditivo, aplicado)
+
+- Lecturas: columnas de `mes_users`, `mes_companies` y `mes_user_push_tokens`. Usuarios con rol `master` y sus `preferences`. Tokens de notificaciones por usuario y modelo (sin mostrar los tokens).
+- DDL:
+  - `ALTER TABLE mes_users ADD COLUMN IF NOT EXISTS created_at timestamptz, last_login_at timestamptz, last_seen_at timestamptz, login_count integer NOT NULL DEFAULT 0, password_changed_at timestamptz`.
+  - `ALTER TABLE mes_companies ADD COLUMN IF NOT EXISTS default_preferences jsonb`.
+  - `CREATE TABLE IF NOT EXISTS mes_user_devices (id serial PK, user_id FK mes_users ON DELETE CASCADE, device_key, platform, model, manufacturer, os, app_version, browser, first_seen, last_seen, login_count, UNIQUE(user_id, device_key))`.
+- Datos de prueba, ya revertidos:
+  - Tema del usuario 24 → `preferences = NULL`.
+  - Tema por defecto de la compañía 1 → `NULL`.
+  - Un equipo del navegador de pruebas (usuario 1) → borrado.
+- Quedó del arnés: `last_seen_at` del usuario 1.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
