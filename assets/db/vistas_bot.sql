@@ -188,8 +188,9 @@ SELECT m.organization_id,
 --
 -- El LEFT JOIN LATERAL no es adorno: con DISTINCT ON sobre el join plano el
 -- planificador recorre las 2.1 M filas y tarda 3.4 s. Asi son 163 busquedas
--- de una fila contra idx_sensor_data_sensor_datetime (sensor_id, date_time
--- DESC), que ya existia. Medido, no supuesto.
+-- de una fila contra idx_sensor_data_sensor_time (sensor_id, date_time),
+-- recorrido hacia atrás (antes idx_sensor_data_sensor_datetime, quitado
+-- 2026-12-08 por repetido). Medido, no supuesto.
 --
 -- El LEFT mantiene visibles los sensores que nunca han reportado: que un
 -- sensor este mudo es justo lo que hay que poder preguntar.

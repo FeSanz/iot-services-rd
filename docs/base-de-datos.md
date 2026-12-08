@@ -50,8 +50,7 @@ Esquema de referencia en `assets/db/tables.sql` (no se aplica solo). Índices en
 
 ## Índices relevantes
 
-- `idx_sensor_data_sensor (sensor_id)`.
-- `idx_sensor_data_sensor_time (sensor_id, date_time DESC)` — definido en `indices.sql` (2026-12-03); **ya existe** en producción (ver [esquema-bd.md](esquema-bd.md)).
+- `mes_sensor_data`: solo `mes_sensor_data_pkey` e `idx_sensor_data_sensor_time (sensor_id, date_time)` (en producción es ASC; Postgres lo recorre hacia atrás para «último valor»). El 2026-12-08 se quitaron los repetidos `idx_sensor_data_historical`, `idx_sensor_data_sensor_datetime` e `idx_sensor_data_sensor`.
 - Índices simples por FK en casi todas las tablas.
 
 ## Notas

@@ -623,5 +623,13 @@ Revertir un tablero: Configuración del tablero → respaldos → restaurar (reg
 - Mantenimiento: `ANALYZE mes_sensor_data` (sin DDL ni cambio de datos; tenía 136 mil cambios desde el último análisis automático, 2026-12-07).
 - Hallazgo (sin aplicar): índices repetidos en `mes_sensor_data`, ver `pendientes.md`.
 
+## 2026-12-08 — Índices repetidos de mes_sensor_data quitados (con visto bueno)
+
+- Antes: `pg_index` de `mes_sensor_data` (5 índices, todos válidos); tamaño total 1160 MB.
+- DDL (uno por uno, fuera de transacción): `DROP INDEX CONCURRENTLY IF EXISTS idx_sensor_data_historical`; `… idx_sensor_data_sensor_datetime`; `… idx_sensor_data_sensor`.
+- Después: quedan `mes_sensor_data_pkey` (186 MB) e `idx_sensor_data_sensor_time` (108 MB); total 777 MB.
+- Verificación: `EXPLAIN ANALYZE` del último valor (Index Scan Backward, 1.2 ms), de un `DELETE … WHERE sensor_id = -1` (usa el índice, 1.5 ms, sin filas) y de series por minuto (0.9 y 81 ms); las 13 consultas del tablero 32 con tiempos iguales.
+- Para revertir: `CREATE INDEX CONCURRENTLY idx_sensor_data_sensor_datetime ON mes_sensor_data (sensor_id, date_time DESC)` (y los otros si hicieran falta).
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

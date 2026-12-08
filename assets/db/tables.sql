@@ -350,8 +350,8 @@ CREATE INDEX idx_event_conditions_event ON MES_EVENT_CONDITIONS(EVENT_ID);
 CREATE INDEX idx_event_conditions_sensor ON MES_EVENT_CONDITIONS(SENSOR_ID);
 CREATE INDEX idx_event_logs_event ON MES_EVENT_LOGS(EVENT_ID);
 CREATE INDEX idx_event_logs_sensor ON MES_EVENT_LOGS(SENSOR_ID);
-CREATE INDEX idx_sensor_data_sensor ON MES_SENSOR_DATA(SENSOR_ID);
-CREATE INDEX idx_sensor_data_sensor_time ON MES_SENSOR_DATA(SENSOR_ID, DATE_TIME DESC);
+-- 2026-12-08: idx_sensor_data_sensor quitado (lo cubre el siguiente). En producción el índice es ASC; sirve igual para DESC.
+CREATE INDEX idx_sensor_data_sensor_time ON MES_SENSOR_DATA(SENSOR_ID, DATE_TIME);
 --CREATE INDEX idx_dashboards_user ON MES_DASHBOARDS(USER_ID);
 
 -- Imágenes de widgets (Banner, Imagen) — 2026-12-03

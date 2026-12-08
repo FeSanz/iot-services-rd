@@ -147,3 +147,11 @@ CREATE TABLE IF NOT EXISTS mes_access_requests (
 );
 CREATE INDEX IF NOT EXISTS mes_access_requests_email_idx ON mes_access_requests (lower(email));
 CREATE INDEX IF NOT EXISTS mes_access_requests_status_idx ON mes_access_requests (status, created_at DESC);
+
+/**********************/
+/*** Índices repetidos en mes_sensor_data — APLICADO en Render 2026-12-08 ***/
+-- Los tres eran iguales o los cubre idx_sensor_data_sensor_time (sensor_id, date_time). ~380 MB menos y una
+-- escritura de índice menos ×3 por lectura. Uno por uno, fuera de transacción.
+DROP INDEX CONCURRENTLY IF EXISTS idx_sensor_data_historical;
+DROP INDEX CONCURRENTLY IF EXISTS idx_sensor_data_sensor_datetime;
+DROP INDEX CONCURRENTLY IF EXISTS idx_sensor_data_sensor;

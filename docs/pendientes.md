@@ -2,10 +2,9 @@
 
 Cosas anotadas para resolver después. Al cerrar una, se quita de aquí y se registra en `CHANGELOG.md`.
 
-## Índices repetidos en mes_sensor_data (anotado 2026-12-08)
+## Lecturas: índice cubriente y work_mem (anotado 2026-12-08)
 
-- `idx_sensor_data_historical` y `idx_sensor_data_sensor_time` son idénticos `(sensor_id, date_time)` (109 y 108 MB); `idx_sensor_data_sensor_datetime (sensor_id, date_time DESC)` (219 MB) y `idx_sensor_data_sensor (sensor_id)` (55 MB) los cubre el mismo índice. ~380 MB de más y cada lectura nueva actualiza 5 índices.
-- Propuesta (necesita visto bueno: borra índices): dejar `idx_sensor_data_sensor_time` y `DROP INDEX CONCURRENTLY` de los otros tres; opcional, cambiarlo por uno con `INCLUDE (value)` para que series y mapas de calor lean solo el índice.
+- Opcional: cambiar `idx_sensor_data_sensor_time` por uno con `INCLUDE (value)` para que series y mapas de calor lean solo el índice (los repetidos ya se quitaron el 2026-12-08).
 - `work_mem` de la BD es 1.6 MB (plan de Render): los agrupados grandes ordenan en disco.
 
 ## Rutas de Fusion sin revisar por compañía (anotado 2026-12-08)

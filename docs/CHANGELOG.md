@@ -8,6 +8,11 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-08 — Índices repetidos de mes_sensor_data quitados
+
+- **SQL: YA APLICADO en Render** (con visto bueno): `DROP INDEX CONCURRENTLY` de `idx_sensor_data_historical`, `idx_sensor_data_sensor_datetime` e `idx_sensor_data_sensor`. Queda `idx_sensor_data_sensor_time (sensor_id, date_time)`. Tabla: 1160 → 777 MB; cada lectura nueva actualiza 2 índices en vez de 5.
+- Verificado: último valor (1 ms, recorrido hacia atrás), series, mapas de calor y borrado por sensor usan el índice que quedó; tiempos iguales. `tables.sql`, `indices.sql` y el comentario de `vistas_bot.sql` al día.
+
 ## 2026-12-08 — Datos de tablero más rápidos
 
 - Causa: un tablero lanza decenas de consultas pesadas (series, mapas de calor) y el pool tiene 10 conexiones; lo ligero (último valor, KPIs, alertas) esperaba turno varios segundos.
