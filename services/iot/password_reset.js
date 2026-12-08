@@ -119,7 +119,7 @@ router.get('/auth/reset-password/:token', async (req, res) => {
 
 // Guardar la contraseña nueva. `password` llega como en el login (base64 de la contraseña).
 router.post('/auth/reset-password', async (req, res) => {
-    const { token, password } = req.body || {};
+    const { token, password, logoutAll } = req.body || {};
     if (limited('r|' + (req.ip || ''))) return res.status(429).json({ errorsExistFlag: true, message: 'Demasiados intentos. Intenta más tarde' });
     let plain = '';
     try { plain = Buffer.from(String(password || ''), 'base64').toString('utf8'); } catch { plain = ''; }
@@ -136,7 +136,12 @@ router.post('/auth/reset-password', async (req, res) => {
         const up = await client.query(`UPDATE mes_users SET password = $1, must_reset = false, password_changed_at = now() WHERE user_id = $2 AND enabled_flag = 'Y'`, [hashPassword(password), used.rows[0].user_id]);
         if (!up.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ errorsExistFlag: true, message: 'Cuenta no disponible' }); }
         await client.query('COMMIT');
-        res.json({ errorsExistFlag: false, message: 'Contraseña guardada' });
+        // Opción de la pantalla (2026-12-07): cerrar la sesión en todos los equipos
+        let closed = 0;
+        if (logoutAll !== false) {
+            closed = await require('./sessions').revokeSessions(used.rows[0].user_id, { reason: 'contraseña', all: true }).catch(e => { console.error('[restablecer] sesiones:', e.message); return 0; });
+        }
+        res.json({ errorsExistFlag: false, message: 'Contraseña guardada', closed });
     } catch (e) {
         await client.query('ROLLBACK').catch(() => {});
         console.error('[restablecer] error:', e.code || e.message);

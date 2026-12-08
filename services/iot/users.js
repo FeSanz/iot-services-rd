@@ -11,6 +11,7 @@ const { companyOf, isSetupMode } = require('../../middleware/roles');
 const { forgetAccess, requirePermission, hasPermission, loadAccess } = require('../../middleware/permissions');
 const { accessForUser, normalizePermissions, LEGACY_MATRIX, isMaster } = require('./permissions');
 const rolesRouter = require('./roles');
+const sessions = require('./sessions');
 const { userAccessFields, withinLevels } = rolesRouter;
 
 // Fase 4 de roles (2026-12-04): las rutas piden Usuarios (ver / editar / administrar) en lugar del rol viejo.
@@ -137,7 +138,12 @@ router.get('/users', authenticateToken, requirePermission('users', 'view'), asyn
                 const push = await pool.query(`
                     SELECT user_id, model, COALESCE(updated_at, created_at) AS since FROM mes_user_push_tokens WHERE user_id = ANY($1)
                     ORDER BY 3 DESC`, [ids]).catch(() => ({ rows: [] }));
+                const ses = await pool.query(`
+                    SELECT user_id, count(*)::int AS n FROM mes_user_sessions
+                     WHERE user_id = ANY($1) AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now()) GROUP BY user_id`, [ids])
+                    .catch(() => ({ rows: [] }));
                 for (const row of result.rows) {
+                    row.sessions_open = ses.rows.find(x => x.user_id === row.user_id)?.n || 0;
                     row.devices = dev.rows.filter(d => d.user_id === row.user_id).map(({ user_id, ...d }) => d);
                     row.push_devices = push.rows.filter(d => d.user_id === row.user_id).map(d => ({ model: d.model || null, since: d.since }));
                 }
@@ -329,6 +335,37 @@ router.put('/users/theme/default', authenticateToken, async (req, res) => {
     } catch (e) {
         if (e.code === '42703') return res.status(503).json({ errorsExistFlag: true, message: 'Falta la columna default_preferences' });
         console.error('PUT tema por defecto:', e.message);
+        res.status(500).json({ errorsExistFlag: true, message: 'Error en el servidor' });
+    }
+});
+
+/** Sesiones abiertas de un usuario (2026-12-07): solo un Master. */
+router.get('/users/:user_id/sessions', authenticateToken, async (req, res) => {
+    try {
+        if (!(await amMaster(req))) return deny(res, 403, 'Solo un Master');
+        const id = parseInt(req.params.user_id, 10);
+        if (!(await targetInCompany(pool, id, await companyOf(req.user.user_id)))) return deny(res, 404, 'Usuario no encontrado');
+        const items = (await sessions.listSessions(id)).map(x => ({ ...x, current: x.session_id === req.user.sid }));
+        res.json({ errorsExistFlag: false, message: 'OK', items });
+    } catch (e) {
+        console.error('Sesiones de usuario:', e.message);
+        res.status(500).json({ errorsExistFlag: true, message: 'Error en el servidor' });
+    }
+});
+
+/** Cerrar una sesión (`sid`) o todas (`all: true`) de un usuario. Solo un Master. */
+router.post('/users/:user_id/sessions/revoke', authenticateToken, async (req, res) => {
+    try {
+        if (!(await amMaster(req))) return deny(res, 403, 'Solo un Master');
+        const id = parseInt(req.params.user_id, 10);
+        if (!(await targetInCompany(pool, id, await companyOf(req.user.user_id)))) return deny(res, 404, 'Usuario no encontrado');
+        const b = req.body || {}, me = Number(req.user.user_id);
+        let n = 0;
+        if (b.all === true) n = await sessions.revokeSessions(id, { by: me, reason: 'master', all: id !== me, exceptSid: id === me ? (req.user.sid || '-') : null });
+        else if (typeof b.sid === 'string' && b.sid) n = await sessions.revokeSessions(id, { sid: b.sid, by: me, reason: 'master' });
+        res.json({ errorsExistFlag: false, message: 'OK', closed: n });
+    } catch (e) {
+        console.error('Cerrar sesiones de usuario:', e.message);
         res.status(500).json({ errorsExistFlag: true, message: 'Error en el servidor' });
     }
 });

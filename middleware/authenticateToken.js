@@ -13,7 +13,7 @@ function authenticateToken(req, res, next) {
         });
     }
 
-    jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
+    jwt.verify(token, process.env.JWT_SECRET, async (err, decoded) => {
         if (err) {
             if (err.name === 'TokenExpiredError') {
                 return res.status(440).json({
@@ -40,6 +40,14 @@ function authenticateToken(req, res, next) {
                 return res.status(401).json({
                     errorsExistFlag: true,
                     message: 'Token revocado. Por favor, inicia sesión nuevamente.'
+                });
+            }
+
+            // Sesión cerrada desde otro equipo o por un Master (2026-12-07; tokens con sid)
+            if (decoded.sid && await require('../services/iot/sessions').isRevoked(decoded.sid)) {
+                return res.status(401).json({
+                    errorsExistFlag: true,
+                    message: 'La sesión se cerró. Inicia sesión de nuevo.'
                 });
             }
 

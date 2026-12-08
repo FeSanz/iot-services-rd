@@ -28,18 +28,20 @@ function registerFail(key) {
 }
 
 require('dotenv').config(); // para usar JWT_SECRET
+const sessions = require('./sessions');
 
-function generateToken(user) {
+function generateToken(user, sid) {
     return jwt.sign(
         {
             user_id: user.user_id,
             role: user.role,
             name: user.name,
             type: user.type,
-            level: user.level
+            level: user.level,
+            ...(sid ? { sid } : {})
         },
         process.env.JWT_SECRET,
-        { expiresIn: process.env.JWT_EXPIRES_IN || '1h' }
+        { expiresIn: process.env.JWT_EXPIRES_IN || '1h', ...(sid ? { jwtid: sid } : {}) }
     );
 }
 
@@ -171,7 +173,11 @@ router.post('/login', async (req, res) => {
             });
         }
 
-        const token = generateToken(user); // ✅ Generar el token
+        // Cada inicio de sesión queda registrado (2026-12-07): se puede ver y cerrar desde Perfil o Usuarios.
+        const sid = sessions.newSessionId();
+        const token = generateToken(user, sid); // ✅ Generar el token
+        const exp = jwt.decode(token).exp;
+        await sessions.createSession(sid, user.user_id, req, Math.max(60, exp - Math.floor(Date.now() / 1000)));
         // Actividad (2026-12-07): último ingreso y conteo. Tolerante: sin las columnas, sigue igual.
         pool.query('UPDATE mes_users SET last_login_at = now(), last_seen_at = now(), login_count = COALESCE(login_count, 0) + 1 WHERE user_id = $1', [user.user_id])
             .catch(e => { if (e.code !== '42703') console.error('Último ingreso:', e.message); });
@@ -230,6 +236,14 @@ router.post('/session/device', authenticateToken, async (req, res) => {
         const key = s(b.key, 120);
         if (!key) return res.status(400).json({ errorsExistFlag: true, message: 'Falta el equipo' });
         const platform = ['web', 'android', 'ios'].includes(b.platform) ? b.platform : 'web';
+        // La sesión de este token guarda su equipo (al entrar)
+        if (b.login === true) await sessions.setSessionDevice(req.user.sid, { key, platform, os: s(b.os), browser: s(b.browser), model: s(b.model), appVersion: s(b.appVersion, 30) });
+        // Solo un inicio de sesión registra un equipo nuevo; al abrir la app solo se actualiza el que ya existe.
+        if (b.login !== true) {
+            await pool.query(`UPDATE mes_user_devices SET last_seen = now(), app_version = COALESCE($3, app_version), browser = COALESCE($4, browser)
+                               WHERE user_id = $1 AND device_key = $2`, [uid, key, s(b.appVersion, 30), s(b.browser)]);
+            return res.json({ errorsExistFlag: false, message: 'OK' });
+        }
         await pool.query(`
             INSERT INTO mes_user_devices (user_id, device_key, platform, model, manufacturer, os, app_version, browser, login_count)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -241,6 +255,46 @@ router.post('/session/device', authenticateToken, async (req, res) => {
     } catch (e) {
         if (e.code === '42P01') return res.json({ errorsExistFlag: false, message: 'Sin tabla de equipos' });
         console.error('session/device:', e.message);
+        res.status(500).json({ errorsExistFlag: true, message: 'Error en el servidor' });
+    }
+});
+
+/** Mis sesiones abiertas (2026-12-07). `current` marca la de este token. */
+router.get('/session/list', authenticateToken, async (req, res) => {
+    try {
+        const uid = Number(req.user && req.user.user_id);
+        if (!uid) return res.status(403).json({ errorsExistFlag: true, message: 'Sin usuario' });
+        const items = (await sessions.listSessions(uid)).map(x => ({ ...x, ip: undefined, current: x.session_id === req.user.sid }));
+        res.json({ errorsExistFlag: false, message: 'OK', items, tracked: !!req.user.sid });
+    } catch (e) {
+        console.error('session/list:', e.message);
+        res.status(500).json({ errorsExistFlag: true, message: 'Error en el servidor' });
+    }
+});
+
+/** Cerrar una de mis sesiones; `all` = todas menos esta. */
+router.post('/session/revoke', authenticateToken, async (req, res) => {
+    try {
+        const uid = Number(req.user && req.user.user_id);
+        if (!uid) return res.status(403).json({ errorsExistFlag: true, message: 'Sin usuario' });
+        const b = req.body || {};
+        const n = b.all === true
+            ? await sessions.revokeSessions(uid, { exceptSid: req.user.sid || '-', by: uid, reason: 'otras' })
+            : (typeof b.sid === 'string' && b.sid ? await sessions.revokeSessions(uid, { sid: b.sid, by: uid, reason: 'usuario' }) : 0);
+        res.json({ errorsExistFlag: false, message: 'OK', closed: n });
+    } catch (e) {
+        console.error('session/revoke:', e.message);
+        res.status(500).json({ errorsExistFlag: true, message: 'Error en el servidor' });
+    }
+});
+
+/** Salir: cierra la sesión de este token. */
+router.post('/session/logout', authenticateToken, async (req, res) => {
+    try {
+        if (req.user.sid) await sessions.revokeSessions(Number(req.user.user_id), { sid: req.user.sid, by: Number(req.user.user_id), reason: 'salir' });
+        res.json({ errorsExistFlag: false, message: 'OK' });
+    } catch (e) {
+        console.error('session/logout:', e.message);
         res.status(500).json({ errorsExistFlag: true, message: 'Error en el servidor' });
     }
 });

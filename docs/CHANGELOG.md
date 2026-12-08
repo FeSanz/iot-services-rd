@@ -8,6 +8,15 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-07 — Sesiones: lista y cerrar sesión
+
+- Tabla `mes_user_sessions`; `/login` crea una sesión y el token lleva `sid` (= `jti`).
+- `authenticateToken` rechaza (401) tokens de una sesión cerrada; consulta la BD con caché de 30 s y anota la última actividad cada 2 min.
+- Rutas: `/session/list`, `/session/revoke`, `/session/logout`; Master: `/users/:id/sessions` y `/users/:id/sessions/revoke`.
+- `/auth/reset-password` acepta `logoutAll` (por defecto sí): cierra todas las sesiones del usuario.
+- `GET /users` (Master) agrega `sessions_open`.
+- `/session/device` sin `login` ya no crea equipos: el navegador de pruebas había creado 26 al abrir la app.
+
 ## 2026-12-07 — Respaldos de tablero al guardar
 
 - `POST /api/dashboardsGroup/:id/backups`: respalda el tablero (reason `edit`); no duplica si nada cambió.

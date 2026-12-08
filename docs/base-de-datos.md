@@ -11,7 +11,8 @@ Esquema de referencia en `assets/db/tables.sql` (no se aplica solo). Índices en
 | `mes_users` | `user_id` | Usuarios (`role`, `level`, `rfid`, password en texto plano hoy) |
 | `mes_organizations` | → company | Plantas/organizaciones (`coordinates`, `bu_id`, `icon`, `image`) |
 | `mes_users` (actividad) | — | 2026-12-07: `created_at`, `last_login_at`, `last_seen_at`, `login_count`, `password_changed_at`. `mes_companies.default_preferences` = tema por defecto |
-| `mes_user_devices` | → user (CASCADE) | 2026-12-07: equipo desde el que se usa la app (web/android/ios, modelo, sistema, versión, navegador, primera y última vez, ingresos). Único por usuario y `device_key` |
+| `mes_user_devices` | → user (CASCADE) | 2026-12-07: equipo desde el que se usa la app (web/android/ios, modelo, sistema, versión, navegador, primera y última vez, ingresos). Único por usuario y `device_key`. Solo un inicio de sesión crea equipo nuevo |
+| `mes_user_sessions` | → user (CASCADE) | 2026-12-07: una fila por inicio de sesión (`session_id` = `sid`/`jti` del token): equipo, ip, user_agent, creada, última actividad, vence, `revoked_at/by/reason`. Índice (user_id, revoked_at) |
 | `mes_users_org` | user ↔ organization | Acceso de usuario a organización |
 | `mes_roles` | → company (NULL = plantilla) | Roles con matriz `permissions` JSONB y alcance `dashboards INTEGER[]`; `mes_users.role_id`, `mes_users.dashboards` (recorte por usuario) y `mes_users.permissions` JSONB (ajustes del usuario sobre su rol). Plantilla `master` (role_id 19): control total, edita plantillas. `mes_users.preferences` JSONB: tema general del usuario. 2026-12-04 |
 | `mes_user_push_tokens` | → user | Tokens FCM (no está en `tables.sql`, sí en uso) |

@@ -228,7 +228,12 @@ Hasta **5 enlaces por tablero**, cada uno con su nombre y sus permisos.
 
 | Método | Ruta | Sesión | Qué hace |
 |---|---|---|---|
-| POST | `/session/device` | sí | Equipo de la app `{ key, platform, model, manufacturer, os, appVersion, browser, login }` (auditoría, 2026-12-07) |
+| POST | `/session/device` | sí | Equipo de la app `{ key, platform, model, manufacturer, os, appVersion, browser, login }` (auditoría, 2026-12-07). Sin `login` solo actualiza un equipo ya registrado; con `login` guarda el equipo en la sesión |
+| GET | `/session/list` | sí | Mis sesiones abiertas `{ items: [{ session_id, platform, os, browser, model, created_at, last_seen, expires_at, current }] }` |
+| POST | `/session/revoke` | sí | `{ sid }` cierra una mía; `{ all: true }` cierra todas menos esta → `{ closed }` |
+| POST | `/session/logout` | sí | Cierra la sesión de este token (botón Salir) |
+| GET | `/users/:id/sessions` | Master | Sesiones abiertas del usuario (incluye ip) |
+| POST | `/users/:id/sessions/revoke` | Master | `{ sid }` o `{ all: true }` → `{ closed }` |
 | PUT | `/users/:id/preferences` | Master | Tema de un usuario `{ preferences }` (null = el de la compañía) |
 | GET/PUT | `/users/theme/default` | Master | Tema por defecto de la compañía `{ preferences, applyAll }` |
 | GET | `/session/me` | sí | `{ items }` igual que `/login` (sin token nuevo), con el rol, permisos, tableros y organizaciones de ahora; 401 si la cuenta fue borrada o desactivada |

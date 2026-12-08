@@ -573,5 +573,12 @@ Revertir un tablero: Configuración del tablero → respaldos → restaurar (reg
 - Datos de prueba (tablero 31, widget 337): respaldo #19 (edit), `parameters.layout.x` 0 → 9, restaurar #19 (regresó a 0, creó #20 before-restore). Tablero 26: respaldo #18.
 - Revertido: `DELETE FROM mes_dashboard_backups WHERE backup_id IN (18,19,20)`. Sin DDL.
 
+## 2026-12-07 — Sesiones de usuario
+
+- Lectura: `login_count` y equipos de brando.rubio (usuario 1); tablas `mes_user%`.
+- DDL (aditivo): `CREATE TABLE mes_user_sessions (session_id text PK, user_id → mes_users ON DELETE CASCADE, device_key, platform, os, browser, model, app_version, ip, user_agent, created_at, last_seen, expires_at, revoked_at, revoked_by, revoked_reason)` e índice `mes_user_sessions_user_idx (user_id, revoked_at)`.
+- Datos: borrados 26 equipos del usuario 1 en `mes_user_devices` (Chrome 158 del navegador de pruebas, 2026-12-08 00:56–01:38 UTC); queda el #5.
+- Pruebas: 4 sesiones de prueba (user_agent `prueba-arnes`) creadas, cerradas y borradas.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
