@@ -8,6 +8,10 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-07 — Dato crudo con tope
+
+- `getSeries` sin agrupar devuelve como máximo 50 000 lecturas por sensor (las más recientes), aunque no se mande `limit`.
+
 ## 2026-12-07 — Sesiones: lista y cerrar sesión
 
 - Tabla `mes_user_sessions`; `/login` crea una sesión y el token lleva `sid` (= `jti`).

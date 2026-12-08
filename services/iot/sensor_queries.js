@@ -9,6 +9,8 @@ const pool = require('../../database/pool');
 
 const MAX_POINTS_MIN = 10;
 const MAX_POINTS_MAX = 5000;
+// Tope del dato crudo por sensor (2026-12-07): sin agrupar no se devuelve todo el historial de golpe.
+const RAW_MAX = 50000;
 // Tamaños de bucket "redondos" en segundos: 1s ... 1 semana.
 const BUCKET_STEPS = [1, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800];
 
@@ -130,7 +132,8 @@ async function getSeries(sensorIds, opts) {
                 ${where}
                 ORDER BY sd.date_time DESC`;
         }
-        if (limit) { values.push(limit); query += ` LIMIT $${p++}`; }
+        const cap = bucketSeconds ? limit : Math.min(limit || RAW_MAX, RAW_MAX);
+        if (cap) { values.push(cap); query += ` LIMIT $${p++}`; }
 
         const result = await pool.query(query, values);
         return {

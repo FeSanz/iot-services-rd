@@ -580,5 +580,9 @@ Revertir un tablero: Configuración del tablero → respaldos → restaurar (reg
 - Datos: borrados 26 equipos del usuario 1 en `mes_user_devices` (Chrome 158 del navegador de pruebas, 2026-12-08 00:56–01:38 UTC); queda el #5.
 - Pruebas: 4 sesiones de prueba (user_agent `prueba-arnes`) creadas, cerradas y borradas.
 
+## 2026-12-07 — Consulta: sensor con más lecturas
+
+- Lectura: `count(*)` por sensor en `mes_sensor_data` (el mayor, 293, con ~41 mil) para probar el tope del dato crudo. Sin cambios.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
