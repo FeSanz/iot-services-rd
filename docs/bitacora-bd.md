@@ -567,5 +567,11 @@ Revertir un tablero: Configuración del tablero → respaldos → restaurar (reg
   - Un equipo del navegador de pruebas (usuario 1) → borrado.
 - Quedó del arnés: `last_seen_at` del usuario 1.
 
+## 2026-12-07 — Prueba de respaldos de tablero
+
+- Lectura: tableros con `version = 2` y conteo de respaldos; widgets de los tableros 26, 30, 31, 32.
+- Datos de prueba (tablero 31, widget 337): respaldo #19 (edit), `parameters.layout.x` 0 → 9, restaurar #19 (regresó a 0, creó #20 before-restore). Tablero 26: respaldo #18.
+- Revertido: `DELETE FROM mes_dashboard_backups WHERE backup_id IN (18,19,20)`. Sin DDL.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

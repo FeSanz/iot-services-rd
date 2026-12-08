@@ -401,7 +401,8 @@ Ambos: JWT + pertenecer a la organización del tablero; 404 si no existe, 403 si
 |---|---|---|---|
 | GET | `/api/dashboardsGroup/:id/migration` | — | `{ available, version, current: 2, backups: [{ backup_id, reason, created_date, widgets }] }` |
 | POST | `/api/dashboardsGroup/:id/migrate` | `{ items: [{ dashboard_id, x, y, w, h }] }` | `{ backup_id, updated, version: 2 }` |
-| POST | `/api/dashboardsGroup/:id/backups/:backupId/restore` | — | `{ restored, missing, version }` |
+| POST | `/api/dashboardsGroup/:id/backups` | `{ reason?: 'edit' }` | `{ backup_id, skipped }` — respalda el estado actual; si es igual al último no crea otro |
+| POST | `/api/dashboardsGroup/:id/backups/:backupId/restore` | — | `{ restored, missing, version, before_backup_id }` — antes respalda el estado actual (`before-restore`) |
 
 Migrar respalda las filas completas de los widgets en `mes_dashboard_backups` y guarda `parameters.layout`; restaurar regresa `parameters`, `col_size`, `index` y `section_id` (no borra widgets nuevos ni recrea borrados).
 

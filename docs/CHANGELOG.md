@@ -8,6 +8,12 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-07 — Respaldos de tablero al guardar
+
+- `POST /api/dashboardsGroup/:id/backups`: respalda el tablero (reason `edit`); no duplica si nada cambió.
+- Restaurar respalda antes el estado actual (`before-restore`) para poder deshacer.
+- Antes solo existía el respaldo de la migración, por eso restaurar no tomaba el último guardado.
+
 ## 2026-12-07 — Usuarios: actividad, equipos y tema (solo Master)
 
 - **SQL: YA APLICADO en Render** (aditivo). En `mes_users`: `created_at`, `last_login_at`, `last_seen_at`, `login_count`, `password_changed_at`. En `mes_companies`: `default_preferences JSONB`. Tabla nueva `mes_user_devices`.

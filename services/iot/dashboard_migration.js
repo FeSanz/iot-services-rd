@@ -5,10 +5,14 @@
  *
  *   GET  /api/dashboardsGroup/:id/migration
  *        → { available, version, backups: [{ backup_id, reason, created_date, widgets }] }
+ *   POST /api/dashboardsGroup/:id/backups                  body: { reason?: 'edit' }
+ *        Respalda el estado actual (al salir de edición). Si es igual al último respaldo no crea otro.
+ *        → { backup_id, skipped }
  *   POST /api/dashboardsGroup/:id/migrate                  body: { items: [{ dashboard_id, x, y, w, h }] }
  *        Respalda todos los widgets (fila completa) y luego guarda parameters.layout de cada item y version = 2,
  *        en una transacción. → { backup_id, updated, version: 2 }
  *   POST /api/dashboardsGroup/:id/backups/:backupId/restore
+ *        Antes respalda el estado actual (reason 'before-restore') para poder deshacer.
  *        Regresa parameters, col_size, index, section_id y la versión de los widgets que siguen existiendo.
  *        No borra widgets creados después ni recrea los borrados. → { restored, missing }
  *
@@ -45,6 +49,24 @@ async function guard(req, res, db) {
     return { userId, groupId, version: g.version };
 }
 
+const REASONS = new Set(['edit', 'manual']);
+
+/** Respalda los widgets actuales del tablero; si son iguales al último respaldo no crea otro. */
+async function snapshot(db, g, reason) {
+    const rows = await db.query(
+        `SELECT dashboard_id, index, col_size, date_range, name, color, parameters, border_flag, section_id
+           FROM mes_dashboards WHERE dashboard_group_id = $1 ORDER BY index, dashboard_id`, [g.groupId]);
+    const payload = JSON.stringify({ version: g.version ?? 1, widgets: rows.rows });
+    const last = await db.query(
+        `SELECT backup_id, payload = $2::jsonb AS same FROM mes_dashboard_backups
+          WHERE dashboard_group_id = $1 ORDER BY backup_id DESC LIMIT 1`, [g.groupId, payload]);
+    if (last.rows[0]?.same) return { backup_id: last.rows[0].backup_id, skipped: true };
+    const ins = await db.query(
+        `INSERT INTO mes_dashboard_backups (dashboard_group_id, reason, payload, created_by)
+         VALUES ($1, $2, $3::jsonb, $4) RETURNING backup_id`, [g.groupId, reason, payload, String(g.userId)]);
+    return { backup_id: ins.rows[0].backup_id, skipped: false };
+}
+
 function fail(res, error, what) {
     if (missing(error)) return res.status(409).json({ errorsExistFlag: true, message: 'Faltan columnas de migración en la BD' });
     console.error(`Error al ${what}:`, error);
@@ -62,6 +84,15 @@ router.get('/dashboardsGroup/:id/migration', authenticateToken, requirePermissio
         if (missing(error)) return res.json({ errorsExistFlag: false, available: false, version: 1, current: CURRENT_VERSION, backups: [] });
         fail(res, error, 'consultar la migración');
     }
+});
+
+router.post('/dashboardsGroup/:id/backups', authenticateToken, requirePermission('dashboards', 'edit'), requireDashboardScope('id'), async (req, res) => {
+    const reason = REASONS.has(req.body?.reason) ? req.body.reason : 'edit';
+    try {
+        const g = await guard(req, res, pool); if (!g) return;
+        const r = await snapshot(pool, g, reason);
+        res.json({ errorsExistFlag: false, message: 'OK', ...r });
+    } catch (error) { fail(res, error, 'respaldar el tablero'); }
 });
 
 router.post('/dashboardsGroup/:id/migrate', authenticateToken, requirePermission('dashboards', 'admin'), requireDashboardScope('id'), async (req, res) => {
@@ -112,6 +143,7 @@ router.post('/dashboardsGroup/:id/backups/:backupId/restore', authenticateToken,
         const payload = b.rows[0].payload || {};
         const widgets = Array.isArray(payload.widgets) ? payload.widgets : [];
         await client.query('BEGIN');
+        const before = await snapshot(client, g, 'before-restore');
         let restored = 0;
         for (const w of widgets) {
             const r = await client.query(
@@ -125,7 +157,7 @@ router.post('/dashboardsGroup/:id/backups/:backupId/restore', authenticateToken,
         const version = Number(payload.version) === CURRENT_VERSION ? CURRENT_VERSION : null;
         await client.query('UPDATE mes_dashboards_group SET version = $1 WHERE dashboard_group_id = $2', [version, g.groupId]);
         await client.query('COMMIT');
-        res.json({ errorsExistFlag: false, message: 'OK', restored, missing: widgets.length - restored, version: version ?? 1 });
+        res.json({ errorsExistFlag: false, message: 'OK', restored, missing: widgets.length - restored, version: version ?? 1, before_backup_id: before.backup_id });
     } catch (error) {
         await client.query('ROLLBACK').catch(() => { });
         fail(res, error, 'restaurar el respaldo');
