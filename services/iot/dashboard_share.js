@@ -163,7 +163,7 @@ router.get('/public/dashboards/:token', async (req, res) => {
         if (!share) return gone(res);
         const g = await pool.query(
             `SELECT g.dashboard_group_id, g.name AS group_name, g.description, g.organization_id, g.settings, g.version,
-                    o.name AS organization_name, o.dashboard_settings
+                    o.name AS organization_name, o.image AS organization_image, o.icon AS organization_icon, o.dashboard_settings
                FROM mes_dashboards_group g JOIN mes_organizations o ON o.organization_id = g.organization_id
               WHERE g.dashboard_group_id = $1`, [share.groupId]);
         if (!g.rows.length) return gone(res);

@@ -592,5 +592,20 @@ Revertir un tablero: Configuración del tablero → respaldos → restaurar (reg
 
 - Sesión de prueba `prueba-arnes-4` (usuario 1) creada y borrada. Sin DDL.
 
+## 2026-12-08 — Tablero 32 «Catálogo de widgets» reorganizado (todos los tipos y variantes)
+
+- Lecturas: `mes_dashboards_group` (public_id → 32), `mes_dashboards` del grupo 32, `mes_sensors`/`mes_machines` de la organización 15 y rangos de `mes_sensor_data` del último día (máquinas 142–143 con datos vivos; 144–146 sin datos desde el 2026-12-05).
+- Respaldo previo: `mes_dashboard_backups` #21 (reason `edit`, 32 widgets).
+- Datos (una transacción, script del arnés `catalogo32.js`): 32 widgets existentes con nueva posición (`parameters.layout`, `index`, `col_size`); 29 nuevos: KPI (disponibilidad, paros), métrica, contador «Suma 1 por dato», gráficas (barras, escalón, punteada, con puntos), mapa de calor frío, gauge carátula y «Un color», termómetro plano y carátula, tanque cilindro/circular/plano, barra horizontal con meta, On/Off piloto/icono/etiqueta, separadores «Control» y «Planta», **Entrada de valor** ×2, interruptor, textos aviso/pasos y reloj LCD. Rango de Velocidad (sensor 287) en 0–150 en métrica e indicador.
+- Ajuste: `placeholder` = «Nuevo valor» en los 2 widgets `input` (498, 499).
+- Para revertir: restaurar el respaldo #21 desde «Restaurar copia» del tablero.
+
+## 2026-12-08 — Prueba de logo y coordenadas en la organización 15 (DEMO), revertida
+
+- Lecturas: columnas de `mes_organizations` (ya tiene `icon`, `image`, `coordinates` texto) y sus filas (código, nombre, coordenadas, tamaño de imagen).
+- Escrituras de prueba desde el arnés (org 15 «Planta Demo (prueba)»): `PUT /admin/organizations/15 {coordinates}` → `(-99.65,19.29)`; guardado desde Registros (`PUT /organizations/15`, mismos datos) y logo de prueba (`PUT /admin/organizations/15 {image}`, 10 770 caracteres).
+- Revertido: `UPDATE mes_organizations SET image = NULL, icon = NULL, coordinates = NULL WHERE organization_id = 15` (quedó como estaba: «Simulador», PROCESOS, sin coordenadas ni imagen).
+- Sin cambios de esquema.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

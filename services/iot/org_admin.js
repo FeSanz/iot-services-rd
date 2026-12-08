@@ -4,6 +4,7 @@
 //   GET  /admin/organizations                 → organizaciones de la compañía con sus miembros
 //   POST /admin/organizations                 → crea una organización (coordenadas opcionales) y liga al creador + usuarios
 //   PUT  /admin/organizations/:id             → nombre, ubicación, método, icono e imagen (2026-12-04)
+//                                               y coordenadas { lat, lng } | null (2026-12-08, también en el POST)
 //   PUT  /admin/organizations/:id/members     → reemplaza los usuarios ligados (el SuperAdmin que edita no se quita;
 //                                               quien solo tiene esta organización tampoco, para no dejarlo sin acceso)
 const express = require('express');
@@ -37,6 +38,13 @@ function cleanImage(v) {
     if (v == null || v === '') return { ok: true, value: null };
     if (typeof v !== 'string' || v.length > IMAGE_MAX || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v)) return { ok: false };
     return { ok: true, value: v };
+}
+/** Coordenadas { lat, lng } → texto «(lng,lat)» como las guarda Registros. null/'' = quitar; undefined = no válido. */
+function cleanCoords(v) {
+    if (v == null || v === '') return { ok: true, value: null };
+    const lat = Number(v.lat), lng = Number(v.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return { ok: false };
+    return { ok: true, value: `(${+lng.toFixed(6)},${+lat.toFixed(6)})` };
 }
 const cleanIds = (arr) => Array.from(new Set((Array.isArray(arr) ? arr : [])
     .map(v => parseInt(v, 10)).filter(v => Number.isInteger(v) && v > 0)));
@@ -106,6 +114,8 @@ router.post('/admin/organizations', authenticateToken, requireSuperAdmin, async 
     const image = cleanImage(req.body.image);
     if (!image.ok) return res.status(400).json({ errorsExistFlag: true, message: 'Imagen no válida o muy grande' });
     const icon = image.value ? null : cleanIcon(req.body.icon);
+    const coords = cleanCoords(req.body.coordinates);
+    if (!coords.ok) return res.status(400).json({ errorsExistFlag: true, message: 'Coordenadas no válidas' });
 
     const client = await pool.connect();
     try {
@@ -116,8 +126,8 @@ router.post('/admin/organizations', authenticateToken, requireSuperAdmin, async 
 
         await client.query('BEGIN');
         const ins = await client.query(`
-            INSERT INTO mes_organizations (company_id, code, name, location, work_method, icon, image)
-            VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING organization_id`, [companyId, code, name, location, workMethod, icon, image.value]);
+            INSERT INTO mes_organizations (company_id, code, name, location, work_method, icon, image, coordinates)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING organization_id`, [companyId, code, name, location, workMethod, icon, image.value, coords.value]);
         const orgId = ins.rows[0].organization_id;
         const members = await usersInCompany(client, companyId, cleanIds(req.body.user_ids));
         const all = Array.from(new Set([req.user.user_id, ...members]));
@@ -155,6 +165,11 @@ router.put('/admin/organizations/:id', authenticateToken, requireSuperAdmin, asy
         set('image', image.value);
     }
     if (b.icon !== undefined) set('icon', cleanIcon(b.icon));
+    if (b.coordinates !== undefined) {
+        const coords = cleanCoords(b.coordinates);
+        if (!coords.ok) return res.status(400).json({ errorsExistFlag: true, message: 'Coordenadas no válidas' });
+        set('coordinates', coords.value);
+    }
     if (!sets.length) return res.status(400).json({ errorsExistFlag: true, message: 'Nada que actualizar' });
     try {
         const companyId = await companyOf(req.user.user_id);
@@ -205,3 +220,4 @@ router.put('/admin/organizations/:id/members', authenticateToken, requireSuperAd
 });
 
 module.exports = router;
+module.exports.cleanCoords = cleanCoords;

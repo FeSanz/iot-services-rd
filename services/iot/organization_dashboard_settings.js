@@ -49,8 +49,11 @@ router.get('/organizations/:id/dashboard-settings', authenticateToken, async (re
     if (orgId === null) return res.status(400).json({ errorsExistFlag: true, message: 'Organización inválida' });
     try {
         if (!(await hasOrgAccess(userId, orgId))) return res.status(403).json({ errorsExistFlag: true, message: 'Sin acceso a la organización' });
-        const r = await pool.query('SELECT dashboard_settings FROM mes_organizations WHERE organization_id = $1', [orgId]);
-        res.json({ errorsExistFlag: false, available: true, settings: sanitizeSettings(r.rows[0]?.dashboard_settings) });
+        const r = await pool.query('SELECT dashboard_settings, name, code, icon, image FROM mes_organizations WHERE organization_id = $1', [orgId]);
+        const o = r.rows[0] || {};
+        // brand (2026-12-08): nombre e imagen de la organización para el encabezado del tablero y del PDF
+        res.json({ errorsExistFlag: false, available: true, settings: sanitizeSettings(o.dashboard_settings),
+            brand: { name: o.name || '', code: o.code || '', icon: o.icon || null, image: o.image || null } });
     } catch (error) {
         if (error.code === UNDEFINED_COLUMN) return res.json({ errorsExistFlag: false, available: false, settings: {} });
         console.error('Error al consultar ajustes de dashboard:', error);

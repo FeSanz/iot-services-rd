@@ -8,6 +8,13 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+## 2026-12-08 — Organizaciones: coordenadas en admin; logo para tableros
+
+- `POST/PUT /admin/organizations(/:id)` aceptan `coordinates: { lat, lng } | null` (se guarda como texto «(lng,lat)», igual que Registros; fuera de rango → 400).
+- `GET /organizations/:id/dashboard-settings` también trae `brand: { name, code, icon, image }` (encabezado del tablero y del PDF).
+- `GET /public/dashboards/:token`: `dashboardData` suma `organization_image` y `organization_icon`.
+- Sin cambios de esquema (`icon`, `image`, `coordinates` ya existían). Archivos: `services/iot/org_admin.js`, `organization_dashboard_settings.js`, `dashboard_share.js`.
+
 ## 2026-12-07 — Sesiones: 30 días sin uso por defecto
 
 - `SESSION_IDLE_HOURS` por defecto 720 (30 días); `SESSION_MAX_AGE` por defecto 365d.

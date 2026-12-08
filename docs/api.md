@@ -52,8 +52,8 @@ Las listas de tableros (`byOrganizations`, `company/:id`) solo traen los del alc
 |---|---|---|
 | GET | `/admin/company` | Compañía del usuario con la misma forma que en el login (`Organizations`, `Settings`); sirve para refrescar la sesión. Cualquier usuario autenticado. |
 | GET | `/admin/organizations` | Organizaciones de la compañía con `UserIds` (miembros), `Icon`, `Image` y `Coordinates`. |
-| POST | `/admin/organizations` | `{code, name, location?, work_method?: 'PROCESOS'\|'DISCRETA', user_ids?, icon?, image?}` → 201 `{organization_id, user_ids}`. Liga al creador. Código repetido → 409. Solo liga usuarios de la misma compañía. |
-| PUT | `/admin/organizations/:id` | `{name?, location?, work_method?, icon?, image?}` (2026-12-05). `icon` = nombre de ionicon; `image` = data URL png/jpeg/webp ≤ 200 000 caracteres (`null` la quita). 404 si no es de la compañía. |
+| POST | `/admin/organizations` | `{code, name, location?, work_method?: 'PROCESOS'\|'DISCRETA', user_ids?, icon?, image?, coordinates?: {lat, lng}}` → 201 `{organization_id, user_ids}`. Liga al creador. Código repetido → 409. Solo liga usuarios de la misma compañía. |
+| PUT | `/admin/organizations/:id` | `{name?, location?, work_method?, icon?, image?, coordinates?}` (2026-12-05; `coordinates` `{lat, lng}` o `null` desde 2026-12-08, se guarda «(lng,lat)»). `icon` = nombre de ionicon; `image` = data URL png/jpeg/webp ≤ 200 000 caracteres (`null` la quita). 404 si no es de la compañía. |
 | PUT | `/admin/organizations/:id/members` | `{user_ids}` reemplaza los miembros. Nunca quita al SuperAdmin que edita ni a quien solo tiene esa organización (`kept_only_org`). |
 
 Otros roles → 403. La compañía del usuario = la de sus organizaciones (la menor si hay varias).
@@ -192,7 +192,7 @@ Ver tabla en `mes/docs/dashboards-actual.md`. `mes_dashboards` = widget, `mes_da
 - Montado antes de `express.json()` global (su parser propio admite 4 MB).
 
 **GET / PUT `/organizations/:id/dashboard-settings`** (auth) — apariencia general de dashboards de la organización (`services/iot/organization_dashboard_settings.js`).
-- GET → `{ available, settings }`; PUT body `{ settings: { theme, dashboardBg, widgetBg, cardRadius, headerStyle, titleAlign } }` (solo esas claves, validadas; colores hex).
+- GET → `{ available, settings, brand: { name, code, icon, image } }` (`brand` 2026-12-08: logo para el encabezado y el PDF); PUT body `{ settings: { theme, dashboardBg, widgetBg, cardRadius, headerStyle, titleAlign } }` (solo esas claves, validadas; colores hex).
 - Acceso: usuario en la organización (`mes_users_org`); PUT además rol `Admin`/`SuperAdmin`.
 - Si falta la columna `dashboard_settings`: GET `available:false` + `{}`; PUT 409.
 
@@ -245,7 +245,7 @@ Sesiones (2026-12-07): vencen tras `SESSION_IDLE_HOURS` (720 = 30 días) sin uso
 | POST | `/dashboardsGroup/:id/shares` | sí (dashboards·edit) | body `{ name?, options? }` → `{ share }`; 409 si ya hay 5 |
 | PUT | `/dashboardsGroup/:id/shares/:token` | sí (dashboards·edit) | body `{ name?, enabled?, options? }` (solo cambia lo que venga) |
 | DELETE | `/dashboardsGroup/:id/shares/:token` | sí (dashboards·edit) | elimina el enlace |
-| GET | `/public/dashboards/:token` | **no** | todo lo de la vista: `{ dashboardData, version, items, settings, orgSettings, sections, options }` |
+| GET | `/public/dashboards/:token` | **no** | todo lo de la vista: `{ dashboardData, version, items, settings, orgSettings, sections, options }` (`dashboardData.organization_image` / `organization_icon` desde 2026-12-08) |
 | POST | `/public/dashboards/:token/data` | **no** | como `POST /dashboards/data`, solo para los sensores que usan los widgets de ese tablero |
 
 - `token` = uuid de `mes_dashboard_shares.share_id`; inválido, pausado, eliminado o de otro tablero → 404 «Enlace no disponible».
