@@ -133,18 +133,24 @@ router.get('/users', authenticateToken, requirePermission('users', 'view'), asyn
                 // Equipos (2026-12-07): los que reporta la app y los que tienen notificaciones
                 const ids = result.rows.map(r => r.user_id);
                 const dev = await pool.query(`
-                    SELECT user_id, platform, model, manufacturer, os, app_version, browser, first_seen, last_seen, login_count
+                    SELECT user_id, device_key, platform, model, manufacturer, os, app_version, browser, first_seen, last_seen, login_count
                     FROM mes_user_devices WHERE user_id = ANY($1) ORDER BY last_seen DESC`, [ids]).catch(e => { if (e.code === '42P01') return { rows: [] }; throw e; });
                 const push = await pool.query(`
                     SELECT user_id, model, COALESCE(updated_at, created_at) AS since FROM mes_user_push_tokens WHERE user_id = ANY($1)
                     ORDER BY 3 DESC`, [ids]).catch(() => ({ rows: [] }));
                 const ses = await pool.query(`
-                    SELECT user_id, count(*)::int AS n FROM mes_user_sessions
-                     WHERE user_id = ANY($1) AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now()) GROUP BY user_id`, [ids])
+                    SELECT user_id, device_key, (session_id = $2) AS mine FROM mes_user_sessions
+                     WHERE user_id = ANY($1) AND revoked_at IS NULL AND last_seen > now() - make_interval(hours => $3)`, [ids, req.user.sid || '', sessions.IDLE_HOURS])
                     .catch(() => ({ rows: [] }));
                 for (const row of result.rows) {
-                    row.sessions_open = ses.rows.find(x => x.user_id === row.user_id)?.n || 0;
-                    row.devices = dev.rows.filter(d => d.user_id === row.user_id).map(({ user_id, ...d }) => d);
+                    const open = ses.rows.filter(x => x.user_id === row.user_id);
+                    row.sessions_open = open.length;
+                    // Por equipo: sesiones abiertas y si una es la de quien consulta (esa no se cierra desde aquí)
+                    row.devices = dev.rows.filter(d => d.user_id === row.user_id).map(({ user_id, device_key, ...d }) => ({
+                        ...d, key: device_key,
+                        sessions: open.filter(x => x.device_key === device_key && !x.mine).length,
+                        mine: open.some(x => x.device_key === device_key && x.mine),
+                    }));
                     row.push_devices = push.rows.filter(d => d.user_id === row.user_id).map(d => ({ model: d.model || null, since: d.since }));
                 }
                 themeDefault = (await pool.query('SELECT default_preferences FROM mes_companies WHERE company_id = $1', [myCompany])).rows[0]?.default_preferences || null;
@@ -363,6 +369,8 @@ router.post('/users/:user_id/sessions/revoke', authenticateToken, async (req, re
         let n = 0;
         if (b.all === true) n = await sessions.revokeSessions(id, { by: me, reason: 'master', all: id !== me, exceptSid: id === me ? (req.user.sid || '-') : null });
         else if (typeof b.sid === 'string' && b.sid) n = await sessions.revokeSessions(id, { sid: b.sid, by: me, reason: 'master' });
+        // Todas las sesiones de un equipo (lista de Equipos); nunca la de quien lo pide
+        else if (typeof b.device_key === 'string' && b.device_key) n = await sessions.revokeSessions(id, { deviceKey: b.device_key, exceptSid: req.user.sid || null, by: me, reason: 'master' });
         res.json({ errorsExistFlag: false, message: 'OK', closed: n });
     } catch (e) {
         console.error('Cerrar sesiones de usuario:', e.message);

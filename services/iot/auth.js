@@ -41,7 +41,8 @@ function generateToken(user, sid) {
             ...(sid ? { sid } : {})
         },
         process.env.JWT_SECRET,
-        { expiresIn: process.env.JWT_EXPIRES_IN || '1h', ...(sid ? { jwtid: sid } : {}) }
+        // Con sesión (sid) vence por inactividad (ver sessions.js); el token solo lleva un tope largo
+        sid ? { expiresIn: sessions.MAX_AGE, jwtid: sid } : { expiresIn: process.env.JWT_EXPIRES_IN || '1h' }
     );
 }
 
@@ -176,8 +177,7 @@ router.post('/login', async (req, res) => {
         // Cada inicio de sesión queda registrado (2026-12-07): se puede ver y cerrar desde Perfil o Usuarios.
         const sid = sessions.newSessionId();
         const token = generateToken(user, sid); // ✅ Generar el token
-        const exp = jwt.decode(token).exp;
-        await sessions.createSession(sid, user.user_id, req, Math.max(60, exp - Math.floor(Date.now() / 1000)));
+        await sessions.createSession(sid, user.user_id, req);
         // Actividad (2026-12-07): último ingreso y conteo. Tolerante: sin las columnas, sigue igual.
         pool.query('UPDATE mes_users SET last_login_at = now(), last_seen_at = now(), login_count = COALESCE(login_count, 0) + 1 WHERE user_id = $1', [user.user_id])
             .catch(e => { if (e.code !== '42703') console.error('Último ingreso:', e.message); });
@@ -265,7 +265,7 @@ router.get('/session/list', authenticateToken, async (req, res) => {
         const uid = Number(req.user && req.user.user_id);
         if (!uid) return res.status(403).json({ errorsExistFlag: true, message: 'Sin usuario' });
         const items = (await sessions.listSessions(uid)).map(x => ({ ...x, ip: undefined, current: x.session_id === req.user.sid }));
-        res.json({ errorsExistFlag: false, message: 'OK', items, tracked: !!req.user.sid });
+        res.json({ errorsExistFlag: false, message: 'OK', items, tracked: !!req.user.sid, idleHours: sessions.IDLE_HOURS });
     } catch (e) {
         console.error('session/list:', e.message);
         res.status(500).json({ errorsExistFlag: true, message: 'Error en el servidor' });

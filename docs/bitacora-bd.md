@@ -584,5 +584,9 @@ Revertir un tablero: Configuración del tablero → respaldos → restaurar (reg
 
 - Lectura: `count(*)` por sensor en `mes_sensor_data` (el mayor, 293, con ~41 mil) para probar el tope del dato crudo. Sin cambios.
 
+## 2026-12-07 — Prueba de sesiones por inactividad
+
+- Datos de prueba (user_agent `prueba-arnes`, usuario 1): sesiones con `last_seen` de 49 h y 47 h, dos ligadas a un equipo ficticio y una al equipo #5; cerradas y borradas (`DELETE … WHERE user_agent = 'prueba-arnes'`). Sin DDL.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)
