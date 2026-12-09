@@ -60,7 +60,9 @@ Otros roles → 403. La compañía del usuario = la de sus organizaciones (la me
 
 ### Consumo de datos — `usage.js` (SuperAdmin, 2026-12-05)
 
-`GET /admin/usage[?refresh=1]` → solo lectura. Estima el peso de lo guardado en la compañía del usuario.
+`GET /admin/usage[?refresh=1][&company_id=]` → solo lectura. Estima el peso de lo guardado en la compañía del usuario (la plataforma puede elegir `company_id`; entonces la respuesta suma `companies: [{ id, name }]` y `company_id`).
+
+`GET /admin/usage/traffic?from=AAAA-MM-DD&to=AAAA-MM-DD&tz=<min>[&company_id=]` (2026-12-08) → `{ unit: 'day'|'hour', labels[], row_bytes, organizations: [{ id, series[], total }], devices: [{ id, total }], sensors: [{ id, total }], took_ms }`. `tz` = `getTimezoneOffset()` del navegador; fechas locales, `to` incluido; máximo 92 días; 1–2 días → por hora. Días cerrados en memoria del servidor.
 
 | Campo | Contenido |
 |---|---|
@@ -265,7 +267,7 @@ Sesiones (2026-12-07): vencen tras `SESSION_IDLE_HOURS` (720 = 30 días) sin uso
 ## Eventos (WIP) — `events.js`, `handlers/rule_engine.js`
 `actions` de la regla: `sendEmail` (+ `emailList`, asunto, cuerpo), `sendRecoveryEmail`, `repeat` y `sendPush` (notificación en la app al dispararse, repetir y resolverse; abre `/events`).
 
-GET/POST `/events/rules`, GET/PUT/DELETE `/events/rules/:event_id`, PATCH `.../status`, POST `.../duplicate`, GET `/events/history`, `/events/rules/:event_id/history`. El rule engine se ejecuta tras cada inserción de dato.
+GET/POST `/events/rules`, GET/PUT/DELETE `/events/rules/:event_id`, PATCH `.../status`, POST `.../duplicate`, GET `/events/history`, `/events/rules/:event_id/history`. El rule engine se ejecuta tras cada inserción de dato. Condición: `operator` (`>` `<` `>=` `<=` `==` `!=` `between` `outside`), `threshold` (mínimo en rangos), `threshold_max` (solo rangos), `delay_minutes` (mismo valor en todas: minutos que debe mantenerse). `actions`: `sendPush`, `sendEmail`, `emailList`, `emailSubject`, `emailBody`, `sendRecoveryEmail`, `recoverySubject`, `recoveryBody`, `repeat {enabled, frequency, unit}`, `resolveMinutes`. Asunto y mensaje aceptan `{evento}` `{dispositivo}` `{variable}` `{valor}` `{limite}` `{hora}`. Condiciones inválidas → 400.
 
 ## ERP / Fusion — `services/fusion/*`
 | Módulo | Rutas principales |

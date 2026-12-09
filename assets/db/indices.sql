@@ -155,3 +155,11 @@ CREATE INDEX IF NOT EXISTS mes_access_requests_status_idx ON mes_access_requests
 DROP INDEX CONCURRENTLY IF EXISTS idx_sensor_data_historical;
 DROP INDEX CONCURRENTLY IF EXISTS idx_sensor_data_sensor_datetime;
 DROP INDEX CONCURRENTLY IF EXISTS idx_sensor_data_sensor;
+
+-- 2026-12-09 · Eventos: rangos «entre» y «fuera de». YA APLICADO en Render.
+ALTER TABLE mes_event_conditions ADD COLUMN IF NOT EXISTS threshold_max numeric NULL;
+BEGIN;
+ALTER TABLE mes_event_conditions DROP CONSTRAINT mes_event_conditions_operator_check;
+ALTER TABLE mes_event_conditions ADD CONSTRAINT mes_event_conditions_operator_check
+    CHECK (operator IN ('>','<','>=','<=','==','!=','between','outside'));
+COMMIT;

@@ -1,6 +1,7 @@
 // Consumo de datos (solo SuperAdmin) — 2026-12-05.
 // Solo lectura, sin cambios de esquema. Estima cuánto ocupa lo guardado por planta, dispositivo, sensor, tablero y usuario.
-//   GET /admin/usage[?refresh=1]
+//   GET /admin/usage[?refresh=1][&company_id=]   (company_id solo para la plataforma)
+//   GET /admin/usage/traffic?from=YYYY-MM-DD&to=YYYY-MM-DD&tz=<min>[&company_id=]   lecturas por día (u hora) y planta
 // El conteo por sensor recorre el índice de mes_sensor_data (tarda varios segundos): el resultado se guarda
 // 30 min en memoria por compañía; `refresh=1` lo recalcula (máx. una vez por minuto).
 // El peso es una ESTIMACIÓN: tamaño total de la tabla (datos + índices) ÷ filas × lecturas del sensor.
@@ -150,11 +151,28 @@ function scoped(data, platform) {
     return { ...rest, database: { row_bytes: database.row_bytes } };
 }
 
+/** Compañía a consultar: la propia; la plataforma puede elegir otra con ?company_id=. */
+async function targetCompany(req, platform) {
+    const asked = parseInt(req.query.company_id, 10);
+    if (platform && Number.isInteger(asked)) {
+        const r = await pool.query('SELECT 1 FROM mes_companies WHERE company_id = $1', [asked]);
+        return r.rowCount ? asked : null;
+    }
+    return companyOf(req.user.user_id);
+}
+async function companyList(platform, companyId) {
+    if (!platform) return undefined;
+    const r = await pool.query("SELECT company_id AS id, name FROM mes_companies WHERE COALESCE(enabled_flag, 'Y') = 'Y' ORDER BY name");
+    return { companies: r.rows, company_id: companyId };
+}
+
 router.get('/admin/usage', authenticateToken, requireRole('SuperAdmin'), async (req, res) => {
     try {
         const platform = await isPlatform(req.user.user_id);
-        const companyId = await companyOf(req.user.user_id);
+        const companyId = await targetCompany(req, platform);
         if (!companyId) return res.status(404).json({ errorsExistFlag: true, message: 'Sin compañía' });
+        const extra = await companyList(platform, companyId);
+        const send = (cached, data) => res.json({ errorsExistFlag: false, cached, ...scoped(data, platform), ...(extra || {}) });
         let entry = cache.get(companyId);
         const now = Date.now();
         const wantsRefresh = req.query.refresh === '1' && (!entry || !entry.at || now - entry.at > MIN_REFRESH_MS);
@@ -166,14 +184,155 @@ router.get('/admin/usage', authenticateToken, requireRole('SuperAdmin'), async (
                 entry = { at: entry ? entry.at : 0, data: entry ? entry.data : null, pending };
                 cache.set(companyId, entry);
             }
-            const data = await entry.pending;
-            return res.json({ errorsExistFlag: false, cached: false, ...scoped(data, platform) });
+            return send(false, await entry.pending);
         }
-        if (!entry.data) { const data = await entry.pending; return res.json({ errorsExistFlag: false, cached: false, ...scoped(data, platform) }); }
-        res.json({ errorsExistFlag: false, cached: true, ...scoped(entry.data, platform) });
+        if (!entry.data) return send(false, await entry.pending);
+        send(true, entry.data);
     } catch (err) {
         console.error('[usage]', err.message);
         res.status(500).json({ errorsExistFlag: true, message: 'No se pudo calcular el consumo' });
+    }
+});
+
+// ── Tráfico: lecturas por día (u hora) en un rango (2026-12-08) ──────────────────────────────────────────────
+// Sin tablas nuevas: se cuenta en mes_sensor_data con el índice (sensor_id, date_time). Contar 30 días de una
+// compañía grande recorre ~800 mil entradas (~5 s), así que los DÍAS YA CERRADOS se guardan en memoria (nunca
+// cambian): cada día se cuenta una vez y luego sale al instante. «Hoy» y la vista por hora se recalculan (baratos).
+const MAX_RANGE_DAYS = 92;
+const DAY_CACHE_DAYS = 200;                 // días guardados por compañía y zona horaria
+const dayCache = new Map();                 // `${company}|${tz}` → Map('YYYY-MM-DD' → Map(sensor_id → n))
+const pendingCounts = new Map();            // misma consulta en curso → se comparte
+const shortCache = new Map();               // hoy / por hora: 60 s
+
+const ymd = (d) => d.toISOString().slice(0, 10);
+const addDays = (s, n) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return ymd(d); };
+const daysBetween = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
+
+/** Lecturas por sensor y bucket local ('day' | 'hour') entre dos fechas locales [from, toExcl). */
+async function countBuckets(sensorIds, fromDay, toDayExcl, tz, unit) {
+    const key = [unit, tz, fromDay, toDayExcl, sensorIds.join(',')].join('|');
+    if (pendingCounts.has(key)) return pendingCounts.get(key);
+    // Hora local = UTC − tz minutos (tz como getTimezoneOffset del navegador)
+    const p = pool.query(`
+        SELECT sd.sensor_id,
+               to_char(date_trunc('${unit}', sd.date_time - make_interval(mins => $4)), '${unit === 'day' ? 'YYYY-MM-DD' : 'YYYY-MM-DD"T"HH24'}') AS b,
+               COUNT(*)::int AS n
+          FROM mes_sensor_data sd
+         WHERE sd.sensor_id = ANY($1::int[])
+           AND sd.date_time >= ($2::date + make_interval(mins => $4)) AT TIME ZONE 'UTC'
+           AND sd.date_time <  ($3::date + make_interval(mins => $4)) AT TIME ZONE 'UTC'
+         GROUP BY 1, 2`, [sensorIds, fromDay, toDayExcl, tz])
+        .then(r => r.rows)
+        .finally(() => pendingCounts.delete(key));
+    pendingCounts.set(key, p);
+    return p;
+}
+
+async function traffic(companyId, from, to, tz) {
+    const started = Date.now();
+    const [sensors, rb] = await Promise.all([
+        pool.query(`
+            SELECT s.sensor_id, s.machine_id, m.organization_id
+              FROM mes_sensors s JOIN mes_machines m ON m.machine_id = s.machine_id
+              JOIN mes_organizations o ON o.organization_id = m.organization_id
+             WHERE o.company_id = $1`, [companyId]),
+        pool.query(`SELECT pg_total_relation_size('mes_sensor_data')::float / GREATEST((SELECT reltuples FROM pg_class WHERE oid = 'mes_sensor_data'::regclass), 1) AS row_bytes`),
+    ]);
+    const ids = sensors.rows.map(s => s.sensor_id).sort((a, b) => a - b);
+    const today = ymd(new Date(Date.now() - tz * 60000));
+    const span = daysBetween(from, to) + 1;
+    const unit = span <= 2 ? 'hour' : 'day';
+
+    // labels del eje
+    const labels = [];
+    if (unit === 'day') for (let d = from; d <= to; d = addDays(d, 1)) labels.push(d);
+    else for (let d = from; d <= to; d = addDays(d, 1)) for (let h = 0; h < 24; h++) labels.push(d + 'T' + String(h).padStart(2, '0'));
+
+    const counts = new Map();   // bucket → Map(sensor → n)
+    const put = (rows) => { for (const r of rows) { if (!counts.has(r.b)) counts.set(r.b, new Map()); counts.get(r.b).set(r.sensor_id, r.n); } };
+    if (ids.length) {
+        if (unit === 'hour') {
+            const k = ['h', companyId, tz, from, to].join('|');
+            const hit = shortCache.get(k);
+            if (hit && Date.now() - hit.at < 60000) put(hit.rows);
+            else { const rows = await countBuckets(ids, from, addDays(to, 1), tz, 'hour'); shortCache.set(k, { at: Date.now(), rows }); put(rows); }
+        } else {
+            const ck = companyId + '|' + tz;
+            if (!dayCache.has(ck)) dayCache.set(ck, new Map());
+            const days = dayCache.get(ck);
+            const closed = labels.filter(d => d < today);
+            const missing = closed.filter(d => !days.has(d));
+            if (missing.length) {
+                const rows = await countBuckets(ids, missing[0], addDays(missing[missing.length - 1], 1), tz, 'day');
+                for (let d = missing[0]; d <= missing[missing.length - 1]; d = addDays(d, 1)) if (d < today) days.set(d, new Map());
+                for (const r of rows) if (days.has(r.b)) days.get(r.b).set(r.sensor_id, r.n);
+                while (days.size > DAY_CACHE_DAYS) days.delete(days.keys().next().value);
+            }
+            for (const d of closed) if (days.has(d)) counts.set(d, days.get(d));
+            if (labels.includes(today)) {
+                const k = ['t', companyId, tz, today].join('|');
+                const hit = shortCache.get(k);
+                const rows = hit && Date.now() - hit.at < 60000 ? hit.rows : await countBuckets(ids, today, addDays(today, 1), tz, 'day');
+                if (!hit || hit.rows !== rows) shortCache.set(k, { at: Date.now(), rows });
+                put(rows);
+            }
+        }
+    }
+    if (shortCache.size > 500) shortCache.clear();
+
+    // Agregar: serie por planta, total por dispositivo y por sensor
+    const orgOf = new Map(sensors.rows.map(s => [s.sensor_id, s.organization_id]));
+    const machineOf = new Map(sensors.rows.map(s => [s.sensor_id, s.machine_id]));
+    const orgSeries = new Map(), devTotal = new Map(), senTotal = new Map();
+    labels.forEach((b, i) => {
+        const m = counts.get(b);
+        if (!m) return;
+        for (const [sid, n] of m) {
+            const org = orgOf.get(sid);
+            if (org === undefined) continue;
+            if (!orgSeries.has(org)) orgSeries.set(org, new Array(labels.length).fill(0));
+            orgSeries.get(org)[i] += n;
+            devTotal.set(machineOf.get(sid), (devTotal.get(machineOf.get(sid)) || 0) + n);
+            senTotal.set(sid, (senTotal.get(sid) || 0) + n);
+        }
+    });
+    return {
+        from, to, tz, unit, labels, row_bytes: Math.round(rb.rows[0].row_bytes),
+        organizations: [...orgSeries].map(([id, series]) => ({ id, series, total: series.reduce((a, b) => a + b, 0) })),
+        devices: [...devTotal].map(([id, total]) => ({ id, total })),
+        sensors: [...senTotal].map(([id, total]) => ({ id, total })),
+        took_ms: Date.now() - started,
+    };
+}
+
+const warming = new Set();
+function prewarm(companyId, tz) {
+    const k = companyId + '|' + tz;
+    if (warming.has(k)) return;
+    warming.add(k);
+    const today = ymd(new Date(Date.now() - tz * 60000));
+    traffic(companyId, addDays(today, -30), today, tz)
+        .catch(e => console.warn('[usage/traffic] precarga:', e.message))
+        .finally(() => setTimeout(() => warming.delete(k), 10 * 60000));
+}
+
+router.get('/admin/usage/traffic', authenticateToken, requireRole('SuperAdmin'), async (req, res) => {
+    const from = String(req.query.from || ''), to = String(req.query.to || '');
+    const tz = Math.max(-840, Math.min(840, parseInt(req.query.tz, 10) || 0));
+    const okDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v + 'T00:00:00Z'));
+    if (!okDate(from) || !okDate(to) || to < from) return res.status(400).json({ errorsExistFlag: true, message: 'Fechas inválidas (from y to en AAAA-MM-DD)' });
+    if (daysBetween(from, to) + 1 > MAX_RANGE_DAYS) return res.status(400).json({ errorsExistFlag: true, message: `Máximo ${MAX_RANGE_DAYS} días` });
+    try {
+        const platform = await isPlatform(req.user.user_id);
+        const companyId = await targetCompany(req, platform);
+        if (!companyId) return res.status(404).json({ errorsExistFlag: true, message: 'Sin compañía' });
+        const out = await traffic(companyId, from, to, tz);
+        res.json({ errorsExistFlag: false, ...out });
+        // Después de responder: precargar los últimos 31 días para que cambiar de rango sea inmediato
+        if (out.unit === 'day') prewarm(companyId, tz);
+    } catch (err) {
+        console.error('[usage/traffic]', err.message);
+        res.status(500).json({ errorsExistFlag: true, message: 'No se pudo calcular el tráfico' });
     }
 });
 

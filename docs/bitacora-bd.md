@@ -631,5 +631,19 @@ Revertir un tablero: Configuración del tablero → respaldos → restaurar (reg
 - Verificación: `EXPLAIN ANALYZE` del último valor (Index Scan Backward, 1.2 ms), de un `DELETE … WHERE sensor_id = -1` (usa el índice, 1.5 ms, sin filas) y de series por minuto (0.9 y 81 ms); las 13 consultas del tablero 32 con tiempos iguales.
 - Para revertir: `CREATE INDEX CONCURRENTLY idx_sensor_data_sensor_datetime ON mes_sensor_data (sensor_id, date_time DESC)` (y los otros si hicieran falta).
 
+## 2026-12-08 — Consumo por periodo: mediciones y VACUUM
+
+- Lecturas: sensores por compañía y planta; `EXPLAIN ANALYZE` de conteos por sensor y día (30 días de la compañía 1: 833 mil lecturas, 6.2 s con 366 mil visitas a la tabla; tras VACUUM 5.2 s con 818) y del conteo histórico por sensor (15 s; por sensor y día 23–42 s, se descartó juntarlos).
+- Mantenimiento: `VACUUM (ANALYZE) mes_sensor_data` (sin DDL ni cambio de datos).
+- Pruebas de `GET /admin/usage/traffic` (solo lectura) con 7, 30 y 1–2 días y con otra compañía.
+
+## 2026-12-09 — Eventos: columna threshold_max y operadores de rango
+
+- Lecturas: columnas de `mes_event_conditions`, operadores en uso (`>` ×2, `==` ×1), reglas existentes (1, 2, 3) y `pg_get_constraintdef` de `mes_event_conditions_operator_check`.
+- DDL (aditivo): `ALTER TABLE mes_event_conditions ADD COLUMN IF NOT EXISTS threshold_max numeric NULL`.
+- DDL (en una transacción): `DROP CONSTRAINT mes_event_conditions_operator_check` y se vuelve a crear con `between` y `outside` además de los 6 de antes. Ningún dato cambia.
+- Datos de prueba: regla 5 «Prueba rango (borrar)» en la org 15, **en pausa**, creada desde el formulario y borrada al terminar (con sus 2 condiciones). Un intento previo falló por la restricción (sin filas guardadas).
+- Para revertir: `ALTER TABLE mes_event_conditions DROP COLUMN threshold_max` y volver a la restricción de 6 operadores (antes, cambiar o borrar las condiciones con rango).
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

@@ -4,12 +4,32 @@ const pool = require('../../database/pool');
 const authenticateToken = require('../../middleware/authenticateToken');
 const { notifyEvent } = require('../websocket/websocket');
 
+// 'between' / 'outside' usan threshold (mínimo) y threshold_max (máximo) (2026-12-09)
+const RANGE_OPS = new Set(['between', 'outside']);
+
+const OPS = new Set(['>', '<', '>=', '<=', '==', '!=', 'between', 'outside']);
+
+/** Mensaje de error si alguna condición no es válida; null si todas están bien. */
+function conditionsError(conditions) {
+    for (const c of conditions || []) {
+        if (!c.sensor_id) return 'Cada condición necesita una variable';
+        if (!OPS.has(c.operator)) return 'Operador no válido';
+        if (c.threshold === null || c.threshold === undefined || c.threshold === '' || !Number.isFinite(Number(c.threshold))) return 'Falta el valor de una condición';
+        if (RANGE_OPS.has(c.operator)) {
+            if (!Number.isFinite(Number(c.threshold_max)) || c.threshold_max === null || c.threshold_max === '') return 'Falta el máximo del rango';
+            if (Number(c.threshold_max) < Number(c.threshold)) return 'El máximo del rango debe ser mayor o igual al mínimo';
+        }
+        if (c.delay_minutes != null && (!Number.isFinite(Number(c.delay_minutes)) || Number(c.delay_minutes) < 0)) return 'El tiempo no puede ser negativo';
+    }
+    return null;
+}
+
 async function insertConditions(client, event_id, conditions) {
     for (const condition of conditions || []) {
         await client.query(
             `INSERT INTO mes_event_conditions
-                (event_id, group_index, group_operator, sensor_id, operator, threshold, delay_minutes)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+                (event_id, group_index, group_operator, sensor_id, operator, threshold, threshold_max, delay_minutes)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
             [
                 event_id,
                 condition.group_index ?? 0,
@@ -17,6 +37,7 @@ async function insertConditions(client, event_id, conditions) {
                 condition.sensor_id,
                 condition.operator,
                 condition.threshold,
+                RANGE_OPS.has(condition.operator) ? (condition.threshold_max ?? null) : null,
                 condition.delay_minutes ?? 0
             ]
         );
@@ -67,7 +88,7 @@ router.get('/events/rules', authenticateToken, async (req, res) => {
                             'machine_id', s.machine_id,
                             'machine_name', m.name,
                             'operator', c.operator,
-                            'threshold', c.threshold,
+                            'threshold', c.threshold, 'threshold_max', c.threshold_max,
                             'delay_minutes', c.delay_minutes
                         ) ORDER BY c.group_index, c.condition_id
                     ) FILTER (WHERE c.condition_id IS NOT NULL),
@@ -144,6 +165,8 @@ router.post('/events/rules', authenticateToken, async (req, res) => {
             message: 'Debe enviar organization_id, name y al menos una condición'
         });
     }
+    const badPost = conditionsError(conditions);
+    if (badPost) return res.status(400).json({ errorsExistFlag: true, message: badPost });
 
     const client = await pool.connect();
     try {
@@ -191,6 +214,8 @@ router.post('/events/rules', authenticateToken, async (req, res) => {
 router.put('/events/rules/:event_id', authenticateToken, async (req, res) => {
     const { event_id } = req.params;
     const { name, description, severity, logical_operator, is_enabled, actions, conditions } = req.body;
+    const badPut = conditionsError(conditions);
+    if (badPut) return res.status(400).json({ errorsExistFlag: true, message: badPut });
 
     const client = await pool.connect();
     try {

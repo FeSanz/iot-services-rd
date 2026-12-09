@@ -132,6 +132,7 @@ Imágenes de widgets (Banner, Imagen). Ver `services/iot/assets.js`.
 | sensor_id | int4 | no |  | → mes_sensors.sensor_id |
 | operator | varchar | no |  |  |
 | threshold | numeric | no |  |  |
+| threshold_max | numeric | sí |  |  |
 | delay_minutes | int4 | no | 0 |  |
 
 Índices: `idx_event_conditions_event`, `idx_event_conditions_sensor`

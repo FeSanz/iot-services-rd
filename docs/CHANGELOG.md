@@ -8,6 +8,20 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `formula_enabled = false`: la fórmula queda guardada pero no se aplica.
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
+
+## 2026-12-09 — Eventos: rangos, tiempo para resolver y etiquetas en el correo
+
+- **SQL: YA APLICADO en Render** (aditivo): columna `mes_event_conditions.threshold_max` (numeric, nula) y la restricción del operador ampliada con `between` y `outside`. Al final de `indices.sql`; `tables.sql` al día.
+- Operadores `between` (mínimo ≤ v ≤ máximo) y `outside` (v < mínimo o v > máximo). `POST/PUT /events/rules` validan cada condición (variable, operador, valor, máximo ≥ mínimo, minutos ≥ 0) → 400 con mensaje corto.
+- `actions.resolveMinutes`: el evento se resuelve solo tras ese tiempo seguido sin cumplirse (contado desde la última vez que se cumplió, `last_detected_at`). Evita disparar y resolver en ráfaga cuando el valor ronda el límite. 0 = como antes.
+- Asunto y mensaje (al dispararse y al resolverse) aceptan `{evento}` `{dispositivo}` `{variable}` `{valor}` `{limite}` `{hora}` (hora de México); en el mensaje los valores van escapados. Textos por omisión más útiles; la notificación muestra el rango («entre 10 y 20»).
+- El tiempo «durante al menos» ya era uno solo por evento (el mayor de las condiciones); el formulario ahora lo guarda igual en todas.
+## 2026-12-08 — Consumo: tráfico por periodo y empresa a elegir
+
+- `GET /admin/usage/traffic?from&to&tz[&company_id]`: lecturas por día (u hora si son 1–2 días) y planta, totales por dispositivo y sensor. Sin tablas nuevas: cuenta en `mes_sensor_data` con el índice; los días ya cerrados se guardan en memoria por compañía y zona horaria (200 días), «hoy» y la vista por hora 60 s. Primera vez 7 días ≈ 8 s en la planta demo (640 mil lecturas), luego < 0.5 s; tras responder precarga los últimos 31 días.
+- `GET /admin/usage` y `/traffic`: la plataforma puede pasar `company_id`; la respuesta trae `companies` y `company_id` solo para ella.
+- Mantenimiento: `VACUUM (ANALYZE) mes_sensor_data` (mapa de visibilidad al día: el conteo pasó de 366 mil a 818 visitas a la tabla).
+
 ## 2026-12-08 — Índices repetidos de mes_sensor_data quitados
 
 - **SQL: YA APLICADO en Render** (con visto bueno): `DROP INDEX CONCURRENTLY` de `idx_sensor_data_historical`, `idx_sensor_data_sensor_datetime` e `idx_sensor_data_sensor`. Queda `idx_sensor_data_sensor_time (sensor_id, date_time)`. Tabla: 1160 → 777 MB; cada lectura nueva actualiza 2 índices en vez de 5.

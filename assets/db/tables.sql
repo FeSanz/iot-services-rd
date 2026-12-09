@@ -290,8 +290,9 @@ CREATE TABLE MES_EVENT_CONDITIONS (
     GROUP_INDEX       INTEGER NOT NULL DEFAULT 0,        -- a qué grupo lógico pertenece la condición
     GROUP_OPERATOR    VARCHAR(5) NOT NULL DEFAULT 'AND', -- operador dentro del grupo (AND|OR)
     SENSOR_ID         INTEGER NOT NULL,
-    OPERATOR          VARCHAR(10) NOT NULL CHECK (OPERATOR IN ('>','<','>=','<=','==','!=')),
-    THRESHOLD         NUMERIC NOT NULL,
+    OPERATOR          VARCHAR(10) NOT NULL CHECK (OPERATOR IN ('>','<','>=','<=','==','!=','between','outside')),
+    THRESHOLD         NUMERIC NOT NULL,                  -- en 'between'/'outside' es el mínimo
+    THRESHOLD_MAX     NUMERIC,                           -- máximo del rango (2026-12-09)
     DELAY_MINUTES     INTEGER NOT NULL DEFAULT 0,
     CONSTRAINT FK_EVENT_CONDITIONS_EVENT FOREIGN KEY (EVENT_ID) REFERENCES MES_EVENT_RULES(EVENT_ID) ON DELETE CASCADE,
     CONSTRAINT FK_EVENT_CONDITIONS_SENSOR FOREIGN KEY (SENSOR_ID) REFERENCES MES_SENSORS(SENSOR_ID) ON DELETE CASCADE

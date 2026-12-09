@@ -2,8 +2,11 @@ const pool = require('../../database/pool');
 const { notifyEvent } = require('../websocket/websocket');
 const { sendEventEmail, sendEventRecoveryEmail } = require('../email/email');
 
-function compare(value, operator, threshold) {
+function compare(value, operator, threshold, max) {
     switch (operator) {
+        // Rangos (2026-12-09): threshold = mínimo, max = threshold_max
+        case 'between': return Number.isFinite(max) && value >= threshold && value <= max;
+        case 'outside': return Number.isFinite(max) && (value < threshold || value > max);
         case '>': return value > threshold;
         case '<': return value < threshold;
         case '>=': return value >= threshold;
@@ -58,7 +61,7 @@ async function evaluateRule(event_id) {
 
     const evaluated = conditions.map(c => ({
         ...c,
-        met: c.current_value !== null && compare(Number(c.current_value), c.operator, Number(c.threshold))
+        met: c.current_value !== null && compare(Number(c.current_value), c.operator, Number(c.threshold), c.threshold_max == null ? NaN : Number(c.threshold_max))
     }));
 
     // Agrupar por group_index y combinar con el operador propio del grupo (AND|OR)
@@ -105,7 +108,12 @@ async function evaluateRule(event_id) {
         await triggerEvent(rule, evaluated);
     } else if (state) {
         if (state.is_triggered) {
-            await resolveEvent(rule);
+            // "Resolver tras (min)": solo se cierra si dejó de cumplirse ese tiempo seguido,
+            // contado desde la última vez que se cumplió (evita disparar/resolver en ráfaga).
+            const resolveMinutes = Math.max(0, Number(rule.actions?.resolveMinutes) || 0);
+            const lastMet = new Date(state.last_detected_at || state.first_detected_at).getTime();
+            if (resolveMinutes > 0 && (Date.now() - lastMet) / 60000 < resolveMinutes) return;
+            await resolveEvent(rule, evaluated);
         }
         await pool.query('DELETE FROM mes_event_active_states WHERE event_id = $1', [event_id]);
     }
@@ -136,13 +144,15 @@ async function triggerEvent(rule, evaluated) {
     }
 
     const actions = rule.actions || {};
+    const ctx = await templateContext(rule, triggering);
     if (actions.sendEmail) {
         try {
             const result = await sendEventEmail(
                 rule.organization_id,
                 actions.emailList,
-                actions.emailSubject || `⚠️ Evento: ${rule.name}`,
-                actions.emailBody || `Se cumplió la condición de la regla "${rule.name}" (sensor ${triggering.sensor_id}, valor ${triggering.current_value}).`
+                fillTemplate(actions.emailSubject, ctx) || `⚠️ Evento: ${rule.name}`,
+                fillTemplate(actions.emailBody, ctx, true) ||
+                    `Se cumplió el evento "${escapeHtml(rule.name)}": ${escapeHtml(ctx.dispositivo)} · ${escapeHtml(ctx.variable)} = ${escapeHtml(ctx.valor)} (${escapeHtml(ctx.limite)}), ${ctx.hora}.`
             );
             await pool.query(
                 'UPDATE mes_event_logs SET emails_sent = $1, recipients = $2 WHERE log_id = $3',
@@ -154,24 +164,52 @@ async function triggerEvent(rule, evaluated) {
     }
     if (actions.sendPush) {
         const icon = rule.severity === 'critical' ? '🔴' : rule.severity === 'info' ? 'ℹ️' : '⚠️';
-        const label = await sensorLabel(triggering.sensor_id);
-        await pushEvent(rule, `${icon} ${rule.name}`,
-            `${label}: ${formatValue(triggering.current_value)} (${triggering.operator} ${formatValue(triggering.threshold)})`);
+        const label = [ctx.dispositivo, ctx.variable].filter(Boolean).join(' · ');
+        await pushEvent(rule, `${icon} ${rule.name}`, `${label}: ${ctx.valor} (${ctx.limite})`);
     }
 }
 
 // ---- Notificación en la app (2026-12-06): acción `sendPush` de la regla ----
 const formatValue = (v) => (Number.isFinite(Number(v)) ? String(Math.round(Number(v) * 100) / 100) : String(v ?? ''));
 
-async function sensorLabel(sensorId) {
+async function sensorInfo(sensorId) {
     try {
         const r = await pool.query(
             `SELECT s.name AS sensor, m.name AS machine FROM mes_sensors s
              LEFT JOIN mes_machines m ON m.machine_id = s.machine_id WHERE s.sensor_id = $1`, [sensorId]);
-        const row = r.rows[0];
-        if (row) return [row.machine, row.sensor].filter(Boolean).join(' · ') || `Sensor ${sensorId}`;
+        if (r.rows[0]) return { sensor: r.rows[0].sensor || `Sensor ${sensorId}`, machine: r.rows[0].machine || '' };
     } catch { /* se usa el id */ }
-    return `Sensor ${sensorId}`;
+    return { sensor: `Sensor ${sensorId}`, machine: '' };
+}
+
+// ---- Etiquetas en asunto y mensaje (2026-12-09): {evento} {dispositivo} {variable} {valor} {limite} {hora} ----
+const OP_TEXT = { '>': '>', '<': '<', '>=': '≥', '<=': '≤', '==': '=', '!=': '≠' };
+const escapeHtml = (t) => String(t ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+function limitText(c) {
+    if (!c) return '';
+    if (c.operator === 'between') return `entre ${formatValue(c.threshold)} y ${formatValue(c.threshold_max)}`;
+    if (c.operator === 'outside') return `fuera de ${formatValue(c.threshold)} a ${formatValue(c.threshold_max)}`;
+    return `${OP_TEXT[c.operator] || c.operator} ${formatValue(c.threshold)}`;
+}
+
+async function templateContext(rule, c) {
+    const info = c ? await sensorInfo(c.sensor_id) : { sensor: '', machine: '' };
+    return {
+        evento: rule.name,
+        dispositivo: info.machine,
+        variable: info.sensor,
+        valor: c ? formatValue(c.current_value) : '',
+        limite: limitText(c),
+        hora: new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'short', timeStyle: 'short' }),
+    };
+}
+
+/** Reemplaza {etiqueta} por su valor; `html` escapa los valores (el mensaje va en HTML). */
+function fillTemplate(text, ctx, html = false) {
+    if (!text) return '';
+    return String(text).replace(/\{(\w+)\}/g, (all, key) =>
+        Object.prototype.hasOwnProperty.call(ctx, key) ? (html ? escapeHtml(ctx[key]) : String(ctx[key])) : all);
 }
 
 async function pushEvent(rule, title, body) {
@@ -202,7 +240,7 @@ async function maybeRepeatNotification(rule, state, evaluated) {
     await triggerEvent(rule, evaluated);
 }
 
-async function resolveEvent(rule) {
+async function resolveEvent(rule, evaluated = []) {
     await pool.query(
         'UPDATE mes_event_logs SET resolved_at = now() WHERE event_id = $1 AND resolved_at IS NULL',
         [rule.event_id]
@@ -217,11 +255,12 @@ async function resolveEvent(rule) {
     const actions = rule.actions || {};
     if (actions.sendRecoveryEmail) {
         try {
+            const ctx = await templateContext(rule, evaluated[0]);
             await sendEventRecoveryEmail(
                 rule.organization_id,
                 actions.emailList,
-                actions.recoverySubject || `✅ Evento resuelto: ${rule.name}`,
-                actions.recoveryBody || `La condición de la regla "${rule.name}" ya no se cumple.`
+                fillTemplate(actions.recoverySubject, ctx) || `✅ Evento resuelto: ${rule.name}`,
+                fillTemplate(actions.recoveryBody, ctx, true) || `El evento "${escapeHtml(rule.name)}" ya no se cumple (${ctx.hora}).`
             );
         } catch (err) {
             console.error('[EVENTS] Error al enviar correo de recuperación:', err);
@@ -232,4 +271,4 @@ async function resolveEvent(rule) {
     }
 }
 
-module.exports = { evaluateSensorRules };
+module.exports = { evaluateSensorRules, _test: { compare, fillTemplate, limitText } };
