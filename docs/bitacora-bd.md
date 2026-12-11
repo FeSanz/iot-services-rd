@@ -645,5 +645,14 @@ Revertir un tablero: Configuración del tablero → respaldos → restaurar (reg
 - Datos de prueba: regla 5 «Prueba rango (borrar)» en la org 15, **en pausa**, creada desde el formulario y borrada al terminar (con sus 2 condiciones). Un intento previo falló por la restricción (sin filas guardadas).
 - Para revertir: `ALTER TABLE mes_event_conditions DROP COLUMN threshold_max` y volver a la restricción de 6 operadores (antes, cambiar o borrar las condiciones con rango).
 
+## 2026-12-10 — Conector MCP: tabla de tokens, permiso «ai» y vistas del bot
+
+- Lecturas: `to_regclass('mes_mcp_tokens')` (no existía), `mes_roles` (7 plantillas), roles por usuario, columnas de `mes_ai_audit` y `mes_users`, `pg_views` (sin vistas `v_*`), roles `condor%` (ninguno).
+- DDL (aditivo): `CREATE TABLE mes_mcp_tokens` y dos índices (`assets/db/mcp_tokens.sql`).
+- DDL (aditivo, una transacción): `assets/db/vistas_bot.sql` completo: 8 vistas `CREATE OR REPLACE VIEW` + comentarios. Solo lectura; ningún dato cambia.
+- Dato: `UPDATE mes_roles SET permissions = permissions || '{"ai":"view"}'` en las plantillas `master` (19) y `administrador` (1).
+- Prueba (datos que se quitaron): fila `MCP_FLAG` de la compañía 1 creada y dejada en `'false'`; token 1 «Prueba MCP (borrar)» creado, revocado y borrado. Quedan 8 renglones `[MCP] …` en `mes_ai_audit` (bitácora de esas llamadas).
+- Para revertir: `DROP TABLE mes_mcp_tokens`; `UPDATE mes_roles SET permissions = permissions - 'ai'`; las vistas con `DROP VIEW v_…` (el chat las necesita).
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

@@ -78,6 +78,7 @@ app.use('/api', require('./services/iot/history_report')); // /sensorsData/stats
 app.use('/api', require('./services/iot/exportEndpoints'));
 
 app.use('/api', require('./services/ai/router'));
+app.use('/api', require('./services/ai/mcp')); // POST /mcp (conector MCP de solo lectura) | /mcp/tokens | /mcp/settings
 
 const { initWebSocket } = require('./services/websocket/websocket');
 

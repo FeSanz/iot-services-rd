@@ -26,6 +26,7 @@ Cosas anotadas para resolver después. Al cerrar una, se quita de aquí y se reg
 ## Asistente de IA sin instalar en esta base (anotado 2026-12-07)
 
 - Tablas `mes_ai_credentials`, `mes_ai_audit` y `mes_ai_report_schedules` aplicadas el 2026-12-07. Faltan en Render `AGENT_ENABLED=true` y `AI_CRED_MASTER_KEY`; y, solo para el chat, `vistas_bot.sql` y el rol de solo lectura (`AI_DATABASE_URL`).
+- 2026-12-10: `vistas_bot.sql` aplicado. Sigue faltando el rol de solo lectura (`assets/db/rol_readonly.sql` + `AI_DATABASE_URL` en Render): sin él, el chat y el conector MCP consultan con el rol de la aplicación (siguen sin escribir, pero sin la defensa extra de la base).
 - 2026-12-07: `AGENT_ENABLED` y `AI_CRED_MASTER_KEY` ya están en Render. Copia de la llave maestra: en el `.env` local del backend (no se sube a git) y en el panel de Render; conviene una tercera copia en un gestor de contraseñas.
 - Sin eso no aparece «Crear con IA» ni el chat. Después: encender el asistente para la compañía y guardar la llave del proveedor (pantalla de SuperAdmin).
 - «Crear con IA» y «Reorganizar con IA» solo se probaron con un modelo simulado; falta una prueba con un proveedor real (incluido `anthropic`).
@@ -35,3 +36,10 @@ Cosas anotadas para resolver después. Al cerrar una, se quita de aquí y se reg
 ## Resuelto
 
 - 2026-12-06 — Avisos de paquetes obsoletos de `exceljs` y `firebase-admin` (ver `CHANGELOG.md`).
+
+## Conector MCP — siguientes pasos (anotado 2026-12-10)
+
+- OAuth para el botón «Conectar» de claude.ai y otras IAs web (hoy solo token personal: Claude Code, Claude Desktop con `mcp-remote`, Cursor, VS Code).
+- Rol de solo lectura en la base (ver arriba).
+- Acciones que cambian datos (pausar un evento, etc.): fuera de esta versión; necesitarían confirmación y permiso por rol.
+- Ningún rol de compañía tiene `ai` todavía; cada administrador la da en Usuarios → Roles.

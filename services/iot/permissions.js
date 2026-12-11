@@ -7,7 +7,8 @@
 const pool = require('../../database/pool');
 
 const LEVELS = ['none', 'view', 'edit', 'admin'];
-const AREAS = ['dashboards', 'control', 'devices', 'history', 'events', 'maintenance', 'manufacturing', 'users', 'api'];
+// 'ai' (2026-12-10): conectar una IA externa por MCP (ver = conectar y consultar en solo lectura)
+const AREAS = ['dashboards', 'control', 'devices', 'history', 'events', 'maintenance', 'manufacturing', 'users', 'api', 'ai'];
 
 const all = (lvl) => Object.fromEntries(AREAS.map(a => [a, lvl]));
 const only = (map) => ({ ...all('none'), ...map });

@@ -9,6 +9,17 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 - `POST /sensors/formula/test` y `GET /sensors/formula/functions` (sesión). `PUT /machines/:id` valida fórmulas habilitadas y variables repetidas (400), guarda `formula_enabled` y ahora sí cambia `organization_id`.
 
 
+
+## 2026-12-10 — Conector MCP de solo lectura (IA externa)
+
+- `services/ai/mcp.js`, montado en `/api`: `POST /api/mcp` habla MCP (JSON-RPC 2.0, «Streamable HTTP» sin sesión y con respuestas JSON). Métodos: `initialize`, `ping`, `tools/list`, `tools/call`; notificaciones → 202; `GET`/`DELETE` → 405.
+- Herramientas: las 13 de consulta del bot (`tools.js`), con el mismo alcance por usuario. No se exponen `generar_reporte` ni `programar_reporte`. Cada una pide el área que ya le toca en la app (producción → `manufacturing`, paros → `maintenance`/`events`, sensores → `history`/`devices`); `tools/list` solo muestra las permitidas.
+- Tres revisiones en cada llamada: empresa con `MCP_FLAG` encendido, rol con el área nueva `ai` ≥ `view`, y token propio vigente (usuario activo y todavía en esa empresa). Si algo cambia, la IA lo nota en la siguiente pregunta.
+- Tokens `mes_mcp_…` guardados como SHA-256; vigencia 30/90/365 días o sin vencimiento; máximo 10 activos por usuario; 60 llamadas por minuto por token; cupo de concurrencia del bot (`cupo.js`); resultado recortado a 60 mil caracteres. Cada llamada queda en `mes_ai_audit` (`question = '[MCP] herramienta'`).
+- Administración con la sesión de la app: `GET/POST /mcp/tokens`, `DELETE /mcp/tokens/:id` (dueño o quien tiene `users·admin`), `PUT /mcp/settings` (`users·admin`).
+- `permissions.js`: área `ai` («Acceso por IA»).
+- **SQL: YA APLICADO en Render**: `assets/db/mcp_tokens.sql` (tabla `mes_mcp_tokens` + `ai: view` en las plantillas Master y Administrador) y las 8 vistas de `assets/db/vistas_bot.sql`, que faltaban (sin ellas las herramientas del bot no corrían).
+- Probado con el cliente oficial (`@modelcontextprotocol/sdk` 1.32): conexión, lista, 4 consultas reales, herramienta prohibida, token falso, empresa apagada y token revocado.
 ## 2026-12-09 — Eventos: rangos, tiempo para resolver y etiquetas en el correo
 
 - **SQL: YA APLICADO en Render** (aditivo): columna `mes_event_conditions.threshold_max` (numeric, nula) y la restricción del operador ampliada con `between` y `outside`. Al final de `indices.sql`; `tables.sql` al día.

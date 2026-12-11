@@ -213,6 +213,23 @@ Imágenes de widgets (Banner, Imagen). Ver `services/iot/assets.js`.
 
 Índices: `idx_kpis_machine`, `idx_kpis_work_order`
 
+## `mes_mcp_tokens` · 0 filas (creada 2026-12-10)
+
+| Columna | Tipo | Null | Default | Clave |
+|---|---|---|---|---|
+| token_id | int4 | no | nextval('mes_mcp_tokens_token_id_seq'… | PK |
+| user_id | int4 | no |  | → mes_users.user_id |
+| company_id | int4 | no |  | → mes_companies.company_id |
+| name | varchar | no |  |  |
+| token_hash | bpchar | no |  | UNIQUE |
+| prefix | varchar | no |  |  |
+| created_at | timestamptz | no | now() |  |
+| expires_at | timestamptz | sí |  |  |
+| last_used_at | timestamptz | sí |  |  |
+| revoked_at | timestamptz | sí |  |  |
+
+Índices: `mes_mcp_tokens_token_hash_key`, `idx_mcp_tokens_user`, `idx_mcp_tokens_company`
+
 ## `mes_machines` · ~119 filas
 
 | Columna | Tipo | Null | Default | Clave |

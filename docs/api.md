@@ -434,3 +434,17 @@ Dueño de la plataforma = `mes_users.platform_role = 'owner'` (no basta el rol S
 | POST | `/api/admin/access-requests/:id/reject` | plataforma | `{ reason?, notify? }` → `{ emailSent }` |
 
 > 2026-12-08: `POST /mqtt/publish` y `POST /customNotification` con token exigen ser plataforma. `GET /admin/usage` a quien no es plataforma devuelve `database: { row_bytes }` solamente.
+
+## Conector MCP (`services/ai/mcp.js`) — 2026-12-10
+
+Para que una IA externa consulte MES en solo lectura. El token es personal (`Authorization: Bearer mes_mcp_…`).
+
+| Método | Ruta | Acceso | Body / respuesta |
+|---|---|---|---|
+| POST | `/api/mcp` | token MCP | JSON-RPC 2.0 (uno o lote): `initialize`, `ping`, `tools/list`, `tools/call`. 401 + `WWW-Authenticate` sin token o con token inválido/vencido/revocado; 403 si la empresa lo tiene apagado, el rol no tiene `ai` o el usuario ya no está en la empresa |
+| GET | `/api/mcp/tokens?company_id=` | sesión | `{ company_id, enabled, canUse, canManage, tools, items (mías), all? (empresa, con users·admin) }` |
+| POST | `/api/mcp/tokens` | sesión + `ai·view` + empresa encendida | `{ name, days: 30\|90\|365\|0 }` → `{ token (solo aquí), item }`; máx. 10 activas |
+| DELETE | `/api/mcp/tokens/:id` | dueño o `users·admin` | revoca al instante |
+| PUT | `/api/mcp/settings` | `users·admin` | `{ enabled }` → fila `MCP_FLAG` de `mes_settings` |
+
+Herramienta → área: producción, órdenes, plan y artículos → `manufacturing`; paros → `maintenance` o `events`; OEE y panorama → `maintenance` o `manufacturing`; sensores → `history` o `devices`.
