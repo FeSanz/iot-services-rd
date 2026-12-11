@@ -445,6 +445,10 @@ Para que una IA externa consulte MES en solo lectura. El token es personal (`Aut
 | GET | `/api/mcp/tokens?company_id=` | sesión | `{ company_id, enabled, canUse, canManage, tools, items (mías), all? (empresa, con users·admin) }` |
 | POST | `/api/mcp/tokens` | sesión + `ai·view` + empresa encendida | `{ name, days: 30\|90\|365\|0 }` → `{ token (solo aquí), item }`; máx. 10 activas |
 | DELETE | `/api/mcp/tokens/:id` | dueño o `users·admin` | revoca al instante |
-| PUT | `/api/mcp/settings` | `users·admin` | `{ enabled }` → fila `MCP_FLAG` de `mes_settings` |
+| PUT | `/api/mcp/settings` | `users·admin` | `{ enabled }` → fila `MCP_FLAG`; `{ daily_limit }` (10–5000) → fila `MCP_DAILY_LIMIT` de `mes_settings` |
+| GET | `/api/mcp/tokens/:id/activity?days=&limit=` | dueño o `users·admin` | últimas consultas de la conexión (de `mes_ai_audit`): `{ items: [{ at, tool, ok, error, ms, args }] }`; días 1–90 (7), límite 1–500 (100) |
+| PUT | `/api/mcp/tokens/:id` | `users·admin` | `{ daily_limit: n \| null }` límite propio de la conexión (null = el de la empresa) |
+
+Cada conexión de `GET /mcp/tokens` trae `today_by_tool` (`{ herramienta: n }` de hoy). Cupo diario (2026-12-11): 200 consultas por conexión y día si la empresa no fija otro; solo cuentan los `tools/call` de datos. Cada resultado añade «Consultas de hoy: N de M (quedan R…)»; `mi_consumo` lo devuelve como JSON sin gastar. `GET /mcp/tokens` trae `daily_limit`, `limit_range` y por conexión `calls_today`, `daily_limit`, `own_limit`.
 
 Herramienta → área: producción, órdenes, plan y artículos → `manufacturing`; paros → `maintenance` o `events`; OEE y panorama → `maintenance` o `manufacturing`; sensores → `history` o `devices`.

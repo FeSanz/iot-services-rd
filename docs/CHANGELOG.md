@@ -10,6 +10,15 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 
 
 
+## 2026-12-11 — Conector MCP: cupo diario de consultas
+
+- Cada conexión tiene un cupo de consultas por día (hora de México): **200** de fábrica; la empresa lo cambia (`mes_settings` `MCP_DAILY_LIMIT`, 10–5000) y cada conexión puede tener el suyo (`daily_limit`). Se cuenta solo `tools/call` de datos, con un `UPDATE` atómico que no deja pasar del límite.
+- La IA lo sabe: cada resultado trae un segundo texto «Consultas de hoy: N de M (quedan R…)», la herramienta nueva `mi_consumo` lo dice sin gastar cupo y las instrucciones del servidor piden ahorrar consultas. Sin cupo → resultado con `isError` y cuándo se renueva.
+- `GET /mcp/tokens` devuelve `daily_limit` de la empresa, `limit_range` y por conexión `calls_today`, `daily_limit`, `own_limit`. `PUT /mcp/settings` acepta `{ daily_limit }`; nuevo `PUT /mcp/tokens/:id` `{ daily_limit | null }` (`users·admin`).
+- **SQL: YA APLICADO en Render** (aditivo): `assets/db/mcp_tokens_cupo.sql` (`calls_day`, `calls_count`, `daily_limit` en `mes_mcp_tokens`).
+- Consumo por tipo y actividad (de `mes_ai_audit`, sin cambios en la base): `GET /mcp/tokens` agrega `today_by_tool` a cada conexión; nuevo `GET /mcp/tokens/:id/activity?days=7&limit=100` (dueño o `users·admin`) con hora, herramienta, ok/error, ms y argumentos.
+- Probado con una conexión temporal de límite 3: 3 consultas con «quedan 2/1/0», la cuarta rechazada, `mi_consumo` correcto; cambio de límite propio desde la app (5 rechazado, 20 aceptado). La conexión se borró.
+
 ## 2026-12-10 — Conector MCP de solo lectura (IA externa)
 
 - `services/ai/mcp.js`, montado en `/api`: `POST /api/mcp` habla MCP (JSON-RPC 2.0, «Streamable HTTP» sin sesión y con respuestas JSON). Métodos: `initialize`, `ping`, `tools/list`, `tools/call`; notificaciones → 202; `GET`/`DELETE` → 405.

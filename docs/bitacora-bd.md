@@ -654,5 +654,12 @@ Revertir un tablero: Configuración del tablero → respaldos → restaurar (reg
 - Prueba (datos que se quitaron): fila `MCP_FLAG` de la compañía 1 creada y dejada en `'false'`; token 1 «Prueba MCP (borrar)» creado, revocado y borrado. Quedan 8 renglones `[MCP] …` en `mes_ai_audit` (bitácora de esas llamadas).
 - Para revertir: `DROP TABLE mes_mcp_tokens`; `UPDATE mes_roles SET permissions = permissions - 'ai'`; las vistas con `DROP VIEW v_…` (el chat las necesita).
 
+## 2026-12-11 — Conector MCP: cupo diario
+
+- Lecturas: columnas y filas de `mes_mcp_tokens` (1 activa, la del usuario), `mes_settings` `MCP_FLAG`/`MCP_DAILY_LIMIT` (compañía 1 en `true`, sin límite propio).
+- DDL (aditivo): `assets/db/mcp_tokens_cupo.sql` — `ADD COLUMN IF NOT EXISTS calls_day date`, `calls_count int NOT NULL DEFAULT 0`, `daily_limit int`.
+- Prueba (dato que se quitó): token 3 «Prueba cupo (borrar)» (usuario 1, compañía 1, límite 3 → 20) con 4 llamadas `turno_vigente`; borrado al terminar. Quedan 3 renglones `[MCP] turno_vigente` en `mes_ai_audit`. La conexión real (token 2) no se tocó.
+- Para revertir: `ALTER TABLE mes_mcp_tokens DROP COLUMN calls_day, DROP COLUMN calls_count, DROP COLUMN daily_limit`.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

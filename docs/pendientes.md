@@ -41,5 +41,6 @@ Cosas anotadas para resolver después. Al cerrar una, se quita de aquí y se reg
 
 - OAuth para el botón «Conectar» de claude.ai y otras IAs web (hoy solo token personal: Claude Code, Claude Desktop con `mcp-remote`, Cursor, VS Code).
 - Rol de solo lectura en la base (ver arriba).
-- Acciones que cambian datos (pausar un evento, etc.): fuera de esta versión; necesitarían confirmación y permiso por rol.
+- Acciones que cambian datos (pausar un evento, etc.): fuera de esta versión. Propuesta: nivel por conexión (`lectura` / `acciones`) que solo puede subir quien tiene `users·admin`, cada acción con su área en `edit` del rol, confirmación explícita en la IA y registro en `mes_ai_audit`.
+- Cupo diario (2026-12-11): contador en la base por conexión; si hace falta por usuario o por empresa, sumar sobre `mes_mcp_tokens`.
 - Ningún rol de compañía tiene `ai` todavía; cada administrador la da en Usuarios → Roles.

@@ -227,6 +227,9 @@ Imágenes de widgets (Banner, Imagen). Ver `services/iot/assets.js`.
 | expires_at | timestamptz | sí |  |  |
 | last_used_at | timestamptz | sí |  |  |
 | revoked_at | timestamptz | sí |  |  |
+| calls_day | date | sí |  | (2026-12-11) día de `calls_count`, hora de México |
+| calls_count | int4 | no | 0 | consultas de ese día |
+| daily_limit | int4 | sí |  | límite propio; NULL = `MCP_DAILY_LIMIT` de la empresa o 200 |
 
 Índices: `mes_mcp_tokens_token_hash_key`, `idx_mcp_tokens_user`, `idx_mcp_tokens_company`
 

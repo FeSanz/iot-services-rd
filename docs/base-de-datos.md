@@ -70,4 +70,4 @@ Esquema de referencia en `assets/db/tables.sql` (no se aplica solo). Índices en
 - `mes_ai_audit`: un renglón por turno del asistente (pregunta, respuesta, herramientas, tokens, tiempo).
 - `mes_ai_report_schedules`: reportes programados por compañía.
 - Vistas de `assets/db/vistas_bot.sql`: aplicadas el 2026-12-10. Falta el rol de solo lectura (`AI_DATABASE_URL`).
-- `mes_mcp_tokens` (2026-12-10): tokens del conector MCP, guardados como SHA-256 (`assets/db/mcp_tokens.sql`).
+- `mes_mcp_tokens` (2026-12-10): tokens del conector MCP, guardados como SHA-256 (`assets/db/mcp_tokens.sql`). Cupo diario desde 2026-12-11: `calls_day`, `calls_count`, `daily_limit` (`assets/db/mcp_tokens_cupo.sql`); límite de la empresa en `mes_settings` `MCP_DAILY_LIMIT`.
