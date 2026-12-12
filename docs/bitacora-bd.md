@@ -661,5 +661,11 @@ Revertir un tablero: Configuración del tablero → respaldos → restaurar (reg
 - Prueba (dato que se quitó): token 3 «Prueba cupo (borrar)» (usuario 1, compañía 1, límite 3 → 20) con 4 llamadas `turno_vigente`; borrado al terminar. Quedan 3 renglones `[MCP] turno_vigente` en `mes_ai_audit`. La conexión real (token 2) no se tocó.
 - Para revertir: `ALTER TABLE mes_mcp_tokens DROP COLUMN calls_day, DROP COLUMN calls_count, DROP COLUMN daily_limit`.
 
+## 2026-12-12 — Iconos del dispositivo 148 (SEEED)
+
+- Lectura: `mes_machines` por token → máquina 148 «SEEED» (org 15); sus 7 sensores (creados por `Auto`) tenían `help-outline`. Rangos de valores por variable para elegir el icono.
+- Dato (a pedido del usuario): `UPDATE mes_sensors SET icon, updated_date, updated_by = 'Claude (iconos)'` en machine_id 148, solo donde `icon = 'help-outline'`: luz → `sunny-outline`, sonido → `volume-high-outline`, accel_x/y/z → `mes-vibration`, pantalla → `power-outline`, intervalo → `timer-outline` (7 filas).
+- Sin cambios de esquema.
+
 ## Pendiente en la BD
 Nada pendiente al 2026-12-04. (El índice `idx_sensor_data_sensor_time` y las tablas `mes_event_*` ya existían.)

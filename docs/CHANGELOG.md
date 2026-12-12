@@ -10,6 +10,11 @@ Formato: `## 2026-12-04 — Fórmulas de sensores (variables calculadas)
 
 
 
+## 2026-12-12 — Sensores nuevos con icono
+
+- Al darse de alta solo (lote HTTP o MQTT), el sensor toma `name` e `icon` del renglón en `items`. El icono se valida contra el catálogo (`services/handlers/sensor_icons.js`, copia del de la app); sin uno válido se propone por el nombre de la variable (luz → sol, sonido → bocina, accel_x → vibración…). Antes siempre quedaba `help-outline`.
+- Datos: iconos corregidos en los 7 sensores del dispositivo 148 (SEEED). Ver bitácora.
+
 ## 2026-12-11 — Conector MCP: cupo diario de consultas
 
 - Cada conexión tiene un cupo de consultas por día (hora de México): **200** de fábrica; la empresa lo cambia (`mes_settings` `MCP_DAILY_LIMIT`, 10–5000) y cada conexión puede tener el suyo (`daily_limit`). Se cuenta solo `tools/call` de datos, con un `UPDATE` atómico que no deja pasar del límite.

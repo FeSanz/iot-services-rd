@@ -110,7 +110,7 @@ Sin sesión: la credencial es el **token del dispositivo** (`mes_machines.token`
 
 - `value`: número, texto numérico (`"21.5"`) o booleano (`true` = 1). `comment` ≤ 500 caracteres.
 - `ts` (opcional): ISO 8601 o epoch en segundos/milisegundos; se acepta de 30 días atrás a 5 min adelante. Sin `ts` = hora del servidor. Las lecturas con más de 2 min de atraso se guardan pero **no** van al tiempo real ni al motor de reglas (son relleno de histórico).
-- Lote: 1 a 200 lecturas; cada una se guarda por separado (una mala no tumba a las demás). Una variable nueva **crea el sensor** (solo en lote; nombre `[A-Za-z0-9_.-]`).
+- Lote: 1 a 200 lecturas; cada una se guarda por separado (una mala no tumba a las demás). Una variable nueva **crea el sensor** (solo en lote; nombre `[A-Za-z0-9_.-]`). Al crearse toma `name` (máx. 60) e `icon` del renglón en `items` (2026-12-12); `icon` debe ser del catálogo `handlers/sensor_icons.js` (copia de `mes/src/app/models/sensor-icons.ts`). Sin `icon` válido se propone por el nombre/variable; si nada coincide, `help-outline`. En sensores existentes se ignoran.
 - La fórmula del sensor (`formula` + `formula_enabled`) se aplica igual que antes.
 
 **Respuesta (misma plantilla en las dos rutas):**

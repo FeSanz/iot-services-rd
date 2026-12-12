@@ -13,6 +13,9 @@
  *    pero no se anuncia en vivo ni dispara eventos.
  *  - En el lote, un renglón malo no tumba a los demás: cada uno trae su resultado.
  *  - En el lote, una variable que no existe se da de alta sola; en la lectura única no (404).
+ *    Al darse de alta (2026-12-12) toma del renglón `name` (máx. 60) e `icon` (nombre del catálogo de
+ *    sensor_icons.js); sin `icon` válido se propone por el nombre o la variable, y si nada coincide queda
+ *    'help-outline'. En sensores que ya existen, `name` e `icon` se ignoran.
  *
  * Resultado (misma plantilla en los dos caminos):
  *   { success, status, message, accepted, rejected, server_time,
@@ -23,6 +26,7 @@ const pool = require('../../database/pool');
 const { notifySensorData } = require('../websocket/websocket');
 const { evaluateSensorRules } = require('./rule_engine');
 const { applySensorFormula } = require('./sensor_formula');
+const { isSensorIcon, suggestSensorIcon } = require('./sensor_icons');
 
 const MAX_ITEMS = 200;
 const MAX_PAST_MS = 30 * 24 * 3600 * 1000;
@@ -99,10 +103,12 @@ async function store(db, machineId, rows, autoCreate) {
                 if (!autoCreate) { results.push(reject(sensor_var, 'sensor_not_found', 'Sensor no encontrado para ese token y variable')); continue; }
                 if (!AUTO_VAR.test(sensor_var)) { results.push(reject(sensor_var, 'invalid_var', 'Nombre de variable no válido (letras, números, _ . -; máx. 64)')); continue; }
                 // Índice único (machine_id, var): si otro envío la creó a la vez, se usa esa
+                const name = typeof it.name === 'string' && it.name.trim() ? it.name.trim().slice(0, 60) : sensor_var.toUpperCase();
+                const icon = isSensorIcon(it.icon) ? it.icon : (suggestSensorIcon(`${name} ${sensor_var}`) || 'help-outline');
                 const ins = await db.query(
                     `INSERT INTO mes_sensors (var, name, icon, created_by, machine_id) VALUES ($1, $2, $3, $4, $5)
                      ON CONFLICT DO NOTHING RETURNING sensor_id, machine_id, var, formula, formula_enabled`,
-                    [sensor_var, sensor_var.toUpperCase(), 'help-outline', 'Auto', machineId]);
+                    [sensor_var, name, icon, 'Auto', machineId]);
                 sensor = ins.rows[0] || (await db.query(SENSOR_SQL, [machineId, sensor_var])).rows[0];
                 created = !!ins.rows[0];
             }
